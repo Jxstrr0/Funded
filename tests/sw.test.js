@@ -20,5 +20,6 @@ test('offline: every audio file is in CORE', () => {
 
 test('first load: index.html modulepreloads every script in js/', () => {
   const html = readFileSync(new URL('index.html', root), 'utf8');
-  for (const f of readdirSync(new URL('js/', root))) if (f.endsWith('.js')) assert.ok(html.includes(`<link rel="modulepreload" href="js/${f}">`), `add a modulepreload for js/${f} to index.html`);
+  // A classic script (the Longlight Passport kit, js/passport-stamp.js) is loaded by its own <script src> instead.
+  for (const f of readdirSync(new URL('js/', root))) if (f.endsWith('.js')) assert.ok(html.includes(`<link rel="modulepreload" href="js/${f}">`) || html.includes(`<script src="js/${f}"></script>`), `add a modulepreload for js/${f} to index.html`);
 });
