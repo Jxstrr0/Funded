@@ -13,6 +13,10 @@ import * as ui from './ui.js';
 import { unlockAudio, sfx, setScene, setRain, audioMode, cycleAudioMode } from './audio.js';
 import { loadRun, saveRun, clearRun, DAILY_KEY } from './save.js';
 import { initClicker, setDeskMouse } from './clicker.js';
+import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.js';
+
+// Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
+function keepMeta(m) { saveMeta(m); syncStamp(m); }
 
 let RULES = TIER1; // tier rules with the run's perks applied
 const N_TICKS = SESSION.candles * SESSION.ticksPerCandle;
@@ -498,7 +502,7 @@ function mandateCard(picked) {
   const actions = {
     go: () => {
       meta = { ...meta, mandates: [...picked] };
-      saveMeta(meta);
+      keepMeta(meta);
       intro(() => startRun('tier1', meta.owned, [...picked]));
     },
     back: title,
@@ -644,7 +648,7 @@ function openDay() {
   const guide = { tier2: 'futures', tier3: 'options' }[r.tier];
   if (guide && !meta.seen?.[guide]) {
     meta = { ...meta, seen: { ...(meta.seen || {}), [guide]: dateKey() } };
-    saveMeta(meta);
+    keepMeta(meta);
     return guideCard(guide, show);
   }
   show();
@@ -857,7 +861,7 @@ function payout(week, result, earnedDay = []) {
   const rep = Math.round((Math.floor(week.paid / FUNDED.repPerDollars) + REPUTATION.perDaySurvived * week.days.length) * repMultiplier(r));
   const stats = recordPayout(meta.stats, week.paid, r.funded.paid);
   meta = { ...meta, rep: meta.rep + rep, stats: { ...stats, repEarned: stats.repEarned + rep } };
-  saveMeta(meta);
+  keepMeta(meta);
   const earned = [...earnedDay, ...earn({ kind: 'payout', paid: week.paid, careerPaid: r.funded.paid })];
   persist(true);
   if (week.paid) { sfx.pass(); fx.screenFlash('pass'); fx.buzz([20, 30, 60]); }
@@ -923,7 +927,7 @@ function award(outcome) {
   // The career ends unless a pass carries it on (promoted, or funded at the top); its days run across both.
   if (!passedEval) stats = recordCareer(stats, (S.run.careerDays || 0) + S.run.history.length);
   meta = { ...meta, rep: meta.rep + rep.total, runs: meta.runs + 1, passes: meta.passes + (passedEval ? 1 : 0), stats };
-  saveMeta(meta);
+  keepMeta(meta);
   if (rep.total > 0) setTimeout(sfx.rep, 1200);
   return rep;
 }
@@ -933,7 +937,7 @@ function earn(ev) {
   const ids = achievementsFor(meta, ev);
   if (!ids.length) return [];
   meta = grantAchievements(meta, ids, dateKey());
-  saveMeta(meta);
+  keepMeta(meta);
   setTimeout(sfx.rare, 900);
   return ids;
 }
@@ -948,7 +952,7 @@ function achRows(ids = []) {
 
 function bumpStats(fn) {
   meta = { ...meta, stats: fn(meta.stats) };
-  saveMeta(meta);
+  keepMeta(meta);
 }
 
 function repRows(rep) {
@@ -967,7 +971,7 @@ function shop(back) {
       <button class="buy" data-action="buy_${p.id}" ${owned || !canBuy(meta, p.id) ? 'disabled' : ''}>${label}</button></div>`;
   }).join('');
   const actions = { back };
-  for (const p of PERKS) actions['buy_' + p.id] = () => { meta = buyPerk(meta, p.id); saveMeta(meta); sfx.purchase(); shop(back); };
+  for (const p of PERKS) actions['buy_' + p.id] = () => { meta = buyPerk(meta, p.id); keepMeta(meta); sfx.purchase(); shop(back); };
   ui.showCard(`
     <div class="eyebrow">Perk shop</div>
     <h2>You have <span class="rep">${meta.rep} Rep</span></h2>
@@ -1007,8 +1011,14 @@ function statsCard(back) {
     ])}
     ${st.partial ? '<div class="fine">Counted from v0.9.0.3. Earlier careers aren\'t in here.</div>' : ''}
     <button class="cta" data-action="ach" style="margin-top:4cqw">Achievements · ${Object.keys(meta.ach || {}).length} of ${ACHIEVEMENTS.length}</button>
+    ${passportSupported() && makeStamp(meta) ? '<button class="cta ghost" data-action="passport" style="border-color:#D97757">Add to Longlight Passport</button><div class="fine">Puts these numbers on the Longlight Passport with the studio\'s other games. Opens longlight.games in a new tab.</div>' : ''}
     <button class="cta ghost" data-action="back">Done</button>
-  `, { back, ach: () => achievementsCard(() => statsCard(back)) });
+  `, {
+    back,
+    ach: () => achievementsCard(() => statsCard(back)),
+    // Opened straight from the tap (a browser only allows a new tab from one), then the card is drawn again for another tap.
+    passport: () => { openStamp(meta); statsCard(back); },
+  });
 }
 
 function achievementsCard(back) {
@@ -1101,7 +1111,7 @@ function dailyOver(o, earnedDay = []) {
     const daily = trimPlayed({ ...(meta.daily || {}), [d.key]: rec });
     const stats = recordDaily(meta.stats, rec);
     meta = { ...meta, daily, rep: meta.rep + rep, stats: { ...stats, repEarned: stats.repEarned + rep } };
-    saveMeta(meta);
+    keepMeta(meta);
     earned = [...earned, ...earn({ kind: 'daily', played: Object.keys(daily).length, streak: streak(daily, d.key) })];
     if (rep > 0) setTimeout(sfx.rep, 1200);
   }
@@ -1279,7 +1289,7 @@ function endTutorial() {
 function finishTutorial(heldAtBell) {
   endTutorial();
   meta = { ...meta, tutorialDone: true };
-  saveMeta(meta);
+  keepMeta(meta);
   const saved = loadRun(); // a replay with a career saved: go back to it, never wipe it
   ui.showCard(`
     <div class="eyebrow">Training done</div>
