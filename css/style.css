@@ -695,6 +695,11 @@ button:focus-visible { outline: 0.5cqw solid var(--lilac); outline-offset: 0.3cq
 /* The Support Longlight link on the end cards: the same quiet lilac, with a
    full-size tap target. */
 .hub.support { display: flex; align-items: center; justify-content: center; min-height: 44px; margin-top: 1cqw; font-size: 3.2cqw; text-decoration: underline; }
+/* Longlight Supporter badge and sign-in link (title card) */
+.ll-supporter { margin-top: 2cqw; text-align: center; font-size: 3cqw; color: var(--lilac); font-weight: 600; }
+.ll-supporter span { color: var(--clay); }
+.hub.ll-signin { margin-top: 1.5cqw; font-size: 2.7cqw; color: var(--dim); }
+.fine.ll-thanks { margin-top: 1.5cqw; }
 .ver { margin-top: 1.5cqw; text-align: center; font-size: 2.4cqw; opacity: .55; }
 
 @media (prefers-reduced-motion: reduce) {

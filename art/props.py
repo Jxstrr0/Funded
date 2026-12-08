@@ -4,6 +4,7 @@ Each builder makes one prop standing on z = 0 at `loc`, parents every part to a 
 returns that root. Sizes are in metres, roughly real size. Used by art/build_props.py, both for
 the desk overlays (built into the scene from build_scene.py) and for the card stills.
 """
+import os
 import bpy, bmesh, math, random
 from mathutils import Vector, Matrix, noise
 
@@ -1343,7 +1344,123 @@ def build_leverageLoan(col=None, loc=(0, 0, 0), rot_z=0.0, scale=1.0, W=0.072, D
     return p
 
 
+# =====================================================================================
+# Supporter props (0.12.0.0): shown on the desk for Longlight Supporters, never tied to an edge
+# =====================================================================================
+BRAND = os.path.join(os.path.dirname(os.path.abspath(__file__)), "brand")
+
+
+def logo_mat(name, png, rough=0.3, coat=0.5):
+    """The official Longlight logo file (art/brand/, copied from the studio press kit) as a decal:
+    its own colours where it is opaque, see-through elsewhere. Never redrawn or recoloured."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    b = nt.nodes["Principled BSDF"]
+    b.inputs["Roughness"].default_value = rough
+    b.inputs["Coat Weight"].default_value = coat
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(os.path.join(BRAND, png), check_existing=True)
+    tex.extension = "CLIP"
+    nt.links.new(tex.outputs["Color"], b.inputs["Base Color"])
+    nt.links.new(tex.outputs["Alpha"], b.inputs["Alpha"])
+    return m
+
+
+def wrap_patch(name, r, z0, z1, a0, a1, nu=40, nv=8):
+    """A strip of a cylinder (radius r, angles a0..a1 around +Z, heights z0..z1) with 0..1 UVs, for a decal.
+    Angle 0 faces -Y (the camera side); u runs left to right as seen from there."""
+    me = bpy.data.meshes.new(name)
+    vs, fs, uvs = [], [], []
+    for j in range(nv + 1):
+        for i in range(nu + 1):
+            a = a0 + (a1 - a0) * i / nu
+            vs.append((r * math.sin(a), -r * math.cos(a), z0 + (z1 - z0) * j / nv))
+    for j in range(nv):
+        for i in range(nu):
+            k = j * (nu + 1) + i
+            fs.append((k, k + 1, k + nu + 2, k + nu + 1))
+    me.from_pydata(vs, [], fs)
+    uv = me.uv_layers.new()
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            vi = me.loops[li].vertex_index
+            i, j = vi % (nu + 1), vi // (nu + 1)
+            uv.data[li].uv = (i / nu, j / nv)
+    return me
+
+
+def build_supporterMug(col=None, loc=(0, 0, 0), rot_z=0.0, scale=1.0):
+    """A slate Longlight mug with a clay band and the studio logo on the camera side. No steam (the coffee edge has that)."""
+    p = empty("prop_supporterMug", loc, (0, 0, rot_z), col, scale)
+    r, h = 0.034, 0.088
+    prof = [(0.0, 0.0), (r - 0.005, 0.0), (r - 0.001, 0.0015), (r, 0.005), (r + 0.0006, h * 0.5), (r + 0.0012, h - 0.002),
+            (r + 0.0004, h), (r - 0.0035, h), (r - 0.0045, h - 0.003), (r - 0.005, h * 0.5), (r - 0.006, 0.012), (0.0, 0.011)]
+    slate = pmat("ll_mug_body", "#141413", 0.18, coat=0.6)
+    mesh_ob("ll_mug", lathe("ll_mug", prof, n=64, cap_top=False, cap_bot=False), slate, parent=p, col=col)
+    mesh_ob("ll_mug_band", lathe("ll_band", [(r + 0.0004, 0.010), (r + 0.0010, 0.0105), (r + 0.0011, 0.017),
+                                             (r + 0.0005, 0.0175)], n=64, cap_top=False, cap_bot=False),
+            pmat("ll_mug_band", "#D97757", 0.25, coat=0.5), parent=p, col=col)
+    mesh_ob("ll_tea", lathe("ll_tea", [(0, h - 0.014), (r - 0.0052, h - 0.014)], n=64, cap_top=False, cap_bot=False),
+            pmat("ll_tea", "#3a1f10", 0.06, coat=0.8), parent=p, col=col)
+    # the logo (3.1 : 1) wraps a little way round the front
+    wl = 0.064
+    hl = wl * 672 / 2086
+    zc = h * 0.56
+    ang = wl / (r + 0.0016)
+    mesh_ob("ll_logo", wrap_patch("ll_logo", r + 0.0016, zc - hl / 2, zc + hl / 2, -ang / 2, ang / 2),
+            logo_mat("ll_logo", "longlight-logo-dark.png"), parent=p, col=col, smooth=True)
+    pts, rad = [], []
+    for i in range(25):
+        a = math.radians(-100 + 200 * i / 24)
+        pts.append((r - 0.002 + 0.021 * math.cos(a) * 0.9, 0, h * 0.5 + 0.025 * math.sin(a)))
+        rad.append(0.0052)
+    mesh_ob("ll_mug_handle", tube("ll_handle", pts, rad, n=14, cap0=False, cap1=False), slate, parent=p, col=col)
+    return p
+
+
+def build_supporterPlaque(col=None, loc=(0, 0, 0), rot_z=0.0, scale=1.0, W=0.080, H=0.058):
+    """A small walnut wall plaque with a brass face: the Longlight logo over SUPPORTER. `loc` is the middle of its
+    back, which hangs on a wall facing -Y (the hero desk's back partition)."""
+    p = empty("prop_supporterPlaque", loc, (0, 0, rot_z), col, scale)
+    T = 0.009
+    walnut = pmat("ll_walnut", "#4a2b17", 0.42, coat=0.35)
+    brass = pmat("ll_plaque_brass", "#c9a24a", 0.24, metal=1.0)
+    mesh_ob("ll_board", rbox("ll_board", W, T, H, bevel=0.0025, seg=3), walnut, loc=(0, -T / 2, 0), parent=p, col=col)
+    face = mesh_ob("ll_face", rbox("ll_face", W - 0.016, 0.0012, H - 0.016, bevel=0.0005, seg=2), brass,
+                   loc=(0, -T - 0.0004, 0), parent=p, col=col, smooth=False)
+    lw = W * 0.58
+    lh = lw * 672 / 2086
+    lme = bpy.data.meshes.new("ll_plaque_logo")
+    lme.from_pydata([(-lw / 2, 0, -lh / 2), (lw / 2, 0, -lh / 2), (lw / 2, 0, lh / 2), (-lw / 2, 0, lh / 2)], [], [(0, 1, 2, 3)])
+    luv = lme.uv_layers.new()
+    for li, uv in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)]):
+        luv.data[li].uv = uv
+    mesh_ob("ll_plaque_logo", lme, logo_mat("ll_plaque_logo", "longlight-logo-light.png", rough=0.35, coat=0.0),
+            loc=(0, -0.0008, H * 0.11), parent=face, col=col, smooth=False)
+    text_ob("ll_plaque_word", "SUPPORTER", W * 0.092, pmat("ll_plaque_ink", "#141413", 0.5),
+            (0, -0.0008, -H * 0.17), parent=face, col=col, spacing=1.3)
+    # two brass pins at the top corners
+    for x in (-W / 2 + 0.006, W / 2 - 0.006):
+        mesh_ob("ll_pin", lathe("ll_pin", [(0, 0), (0.0022, 0), (0.0022, 0.0012), (0, 0.0016)], n=16), brass,
+                loc=(x, -T, H / 2 - 0.006), rot=(math.radians(90), 0, 0), parent=p, col=col)
+    return p
+
+
+def build_supporterCoffee(col=None, loc=(0, 0, 0), rot_z=0.0, scale=1.0, steam_h=0.1, steam_sway=0.010):
+    """The Coffee edge's prop for a Supporter: the Longlight mug, with the coffee mug's wisp of steam."""
+    p = build_supporterMug(col, loc, rot_z, scale)
+    p.name = "prop_supporterCoffee"
+    if steam_h > 0:
+        s = empty("steam_root", (0.004, 0, 0.088 - 0.01), col=col)
+        s.parent = p
+        steam(s, steam_h, col, sway=steam_sway)
+    return p
+
 BUILDERS = {
+    "supporterMug": build_supporterMug,
+    "supporterPlaque": build_supporterPlaque,
+    "supporterCoffee": build_supporterCoffee,
     "insurance": build_insurance,
     "bellClerk": build_bellClerk,
     "ironStomach": build_ironStomach,

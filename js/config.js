@@ -117,7 +117,7 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.11.0.0';
+export const VERSION = '0.12.0.0';
 
 // Studio links and shared art.
 export const STUDIO = {
@@ -202,6 +202,10 @@ export const EDGE_PROPS = {
       deepPockets: { l: 78.43, t: 96.51, w: 19.63, h: 2.5 },
       leverageLoan: { l: 14.91, t: 83.33, w: 10.93, h: 1.67 },
       hotHand: { l: 77.41, t: 90.73, w: 16.2, h: 5.42 },
+      // Longlight Supporter thank-yous (not edges): js/fx.js setDeskProps
+      supporterMug: { l: 0.0, t: 82.86, w: 19.07, h: 11.88 },
+      supporterCoffee: { l: 0.0, t: 76.82, w: 20.0, h: 18.65 },
+      supporterPlaque: { l: 0.0, t: 67.86, w: 10.37, h: 5.83 },
     },
     tier2: {
       stopDiscipline: { l: 24.07, t: 78.91, w: 9.63, h: 5.73 },
@@ -220,6 +224,10 @@ export const EDGE_PROPS = {
       deepPockets: { l: 77.31, t: 95.57, w: 20.37, h: 3.44 },
       leverageLoan: { l: 14.72, t: 83.33, w: 11.02, h: 1.67 },
       hotHand: { l: 77.41, t: 90.73, w: 16.57, h: 5.31 },
+      // Longlight Supporter thank-yous (not edges): js/fx.js setDeskProps
+      supporterMug: { l: 0.0, t: 82.86, w: 20.0, h: 11.93 },
+      supporterCoffee: { l: 0.0, t: 76.82, w: 20.0, h: 18.85 },
+      supporterPlaque: { l: 0.0, t: 67.76, w: 10.37, h: 5.94 },
     },
     tier3: {
       stopDiscipline: { l: 24.17, t: 78.85, w: 9.54, h: 5.89 },
@@ -238,6 +246,10 @@ export const EDGE_PROPS = {
       deepPockets: { l: 78.43, t: 96.51, w: 19.54, h: 3.49 },
       leverageLoan: { l: 14.91, t: 83.33, w: 10.74, h: 1.98 },
       hotHand: { l: 77.5, t: 90.73, w: 16.11, h: 5.83 },
+      // Longlight Supporter thank-yous (not edges): js/fx.js setDeskProps
+      supporterMug: { l: 0.0, t: 82.08, w: 19.07, h: 12.71 },
+      supporterCoffee: { l: 0.0, t: 76.82, w: 20.0, h: 19.48 },
+      supporterPlaque: { l: 0.56, t: 67.55, w: 9.91, h: 6.04 },
     },
   },
 };

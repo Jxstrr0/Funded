@@ -158,11 +158,18 @@ export function setTimeOfDay(share) {
  * render set (each desk has its own light); an edge with no layout entry, or
  * a file that fails to load, is simply left off.
  */
-export function setDeskProps(tier, edges = []) {
+export function setDeskProps(tier, edges = [], supporter = false) {
   const box = $('props');
   const layout = EDGE_PROPS.layout[tier] || {};
   const order = Object.keys(layout);
-  const want = edges.filter((id) => layout[id]);
+  let want = edges.filter((id) => layout[id]);
+  if (supporter) {
+    // Longlight Supporters get the studio mug (in the coffee slot; with the Coffee edge it is the
+    // steaming mug instead of the plain one) and a plaque on the partition. Looks only.
+    want = want.includes('coffee') ? want.map((id) => (id === 'coffee' ? 'supporterCoffee' : id)) : [...want, 'supporterMug'];
+    want.push('supporterPlaque');
+    want = want.filter((id) => layout[id]);
+  }
   const key = tier + ':' + want.join(',');
   if (box.dataset.key === key) return;
   box.dataset.key = key;

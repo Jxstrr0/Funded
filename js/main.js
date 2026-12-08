@@ -16,6 +16,7 @@ import { initClicker, setDeskMouse } from './clicker.js';
 import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.js';
 import { makeCode, readCode } from './savecode.js';
 import { Cloud, showCloudCode } from './cloud.js';
+import { makeSupporter, SIGN_IN_URL } from './supporter.js';
 
 // Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
 function keepMeta(m) { saveMeta(m); syncStamp(m); cloud.soon(); }
@@ -53,6 +54,10 @@ const DAY_MS = SESSION.realSeconds * 1000;
 const TICK_MS = DAY_MS / N_TICKS;
 // Testing aid: ?speed=10 runs the clock 10x faster.
 const SPEED = Math.max(1, Math.min(60, Number(new URLSearchParams(location.search).get('speed')) || 1));
+
+// Longlight Supporter: a yes from the studio's account service (kept on this phone) shows
+// the thank-you looks: a badge on the title and the studio mug and plaque on the desk.
+const supporter = makeSupporter('funded.supporter');
 
 const S = {
   phase: 'boot',      // boot | title | intro | dayopen | running | paused | over
@@ -107,7 +112,7 @@ function showDesk() {
 }
 
 function syncProps(rain = rainDay(S.run) && !!RULES.rainBackdrop) {
-  fx.setDeskProps(S.run && !S.tutorial ? S.run.tier || 'tier1' : null, S.run && !S.tutorial ? S.run.edges || [] : []);
+  fx.setDeskProps(S.run && !S.tutorial ? S.run.tier || 'tier1' : null, S.run && !S.tutorial ? S.run.edges || [] : [], supporter.yes());
   setDeskMouse(S.run && !S.tutorial ? S.run.tier || 'tier1' : 'tier1', rain);
 }
 
@@ -1506,6 +1511,10 @@ function title() {
     <button class="cta ghost small" data-action="audio">${AUDIO_LABEL[audioMode()]}</button>
     <div class="fine">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
     <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>
+    ${supporter.yes()
+      ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>'
+      : `<a class="hub ll-signin" href="${ui.esc(SIGN_IN_URL)}" target="_blank" rel="noopener">Longlight Supporter? Sign in</a>`}
+    <div class="fine ll-thanks">Thanks to everyone who supports Longlight.</div>
     <div class="ver">v${ui.esc(VERSION)}</div>
   `, {
     audio: () => { cycleAudioMode(); title(); },
@@ -1608,6 +1617,12 @@ async function boot() {
   if (!desk.getAttribute('src')) desk.src = desk.dataset.src;
   requestAnimationFrame(frame);
   title();
+  // A Supporter answer that changes redraws the desk, and the title if it is showing.
+  supporter.on(() => {
+    syncProps();
+    if (document.getElementById('card')?.classList.contains('title-card')) title();
+  });
+  supporter.check();
   const later = () => { prepIntroVideo(); registerOffline(); };
   if (document.readyState === 'complete') setTimeout(later, 0);
   else window.addEventListener('load', later, { once: true });
