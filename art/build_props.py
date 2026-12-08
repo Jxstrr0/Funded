@@ -44,7 +44,14 @@ def opt(name, default=None):
 
 IDS = ["rewind", "hotHand", "stopDiscipline", "tapeReader", "riskFriend",
        "shortWeek", "coffee", "whisper", "rainmaker", "thetaShield",
-       "insurance", "bellClerk", "ironStomach", "biggerBook", "deepPockets", "leverageLoan"]
+       "insurance", "bellClerk", "ironStomach", "biggerBook", "deepPockets", "leverageLoan",
+       "supporterMug", "supporterCoffee", "supporterPlaque"]
+# The last three are thank-yous for Longlight Supporters (0.12.0.0), not edges. supporterMug sits in the coffee
+# slot when the Coffee edge isn't held; supporterCoffee (the same mug with steam) takes the place of the coffee
+# prop when it is; supporterPlaque hangs on the back partition in the left strip. js/fx.js picks between them.
+# The mug and supporterCoffee share the coffee slot on purpose, so the overlap check skips that pair.
+SHARED = {frozenset(("coffee", "supporterMug")), frozenset(("coffee", "supporterCoffee")),
+          frozenset(("supporterMug", "supporterCoffee"))}
 SEL = opt("--ids", ",".join(IDS)).split(",")
 
 # Desk slots, in metres in the scene (desk top at z = DESK_H). The desk, monitors, keyboard and
@@ -69,6 +76,9 @@ SLOTS = {
     "biggerBook":     dict(loc=(0.2205, 0.21, D), rot_z=math.radians(-3), scale=0.82),
     "deepPockets":    dict(loc=(0.178, -0.172, D), rot_z=math.radians(8)),
     "leverageLoan":   dict(loc=(-0.205, 0.17, D), rot_z=math.radians(-12), scale=0.85),
+    "supporterMug":   dict(loc=(-0.244, -0.035, D), rot_z=math.radians(14), scale=0.86),
+    "supporterCoffee": dict(loc=(-0.244, -0.035, D), rot_z=math.radians(14), scale=0.86, steam_h=0.11, steam_sway=0.008),
+    "supporterPlaque": dict(loc=(-0.376, 0.445, 0.862), rot_z=math.radians(4)),
 }
 
 # Card stills: pose per prop (the builder kwargs) and the camera's elevation in degrees.
@@ -89,6 +99,9 @@ CARD = {
     "biggerBook":     (dict(loc=(0, 0, 0), rot_z=math.radians(-62)), 28),
     "deepPockets":    (dict(loc=(0, 0, 0), rot_z=math.radians(-18)), 36),
     "leverageLoan":   (dict(loc=(0, 0, 0), rot_z=math.radians(-6)), 42),
+    "supporterMug":   (dict(loc=(0, 0, 0), rot_z=math.radians(10)), 16),
+    "supporterCoffee": (dict(loc=(0, 0, 0), rot_z=math.radians(10), steam_h=0.09), 18),
+    "supporterPlaque": (dict(loc=(0, 0, 0.04), rot_z=math.radians(-12)), 10),
 }
 
 SCREEN_BOTTOM_PCT = 78.4
@@ -159,7 +172,8 @@ def check_composites(tiers):
             sub = owner[y0:y0 + a.shape[0], x0:x0 + a.shape[1]]
             hit = sub[a[:sub.shape[0], :sub.shape[1]]]
             for o in set(hit[hit >= 0].tolist()):
-                clash[(IDS[o], pid)] = int((hit == o).sum())
+                if frozenset((IDS[o], pid)) not in SHARED:
+                    clash[(IDS[o], pid)] = int((hit == o).sum())
             sub[a[:sub.shape[0], :sub.shape[1]]] = k
         dr = ImageDraw.Draw(im)
         for (l, r, t, b) in ((11, 89, 21.6, 47.6), (11, 89, 52.4, 78.4)):
@@ -207,7 +221,7 @@ def slot_preview(tier):
     for i, a in enumerate(ids):
         for b in ids[i + 1:]:
             n = int((masks[a] & masks[b]).sum())
-            if n:
+            if n and frozenset((a, b)) not in SHARED:
                 clash[(a, b)] = n
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
