@@ -14,9 +14,38 @@ import { unlockAudio, sfx, setScene, setRain, audioMode, cycleAudioMode } from '
 import { loadRun, saveRun, clearRun, DAILY_KEY } from './save.js';
 import { initClicker, setDeskMouse } from './clicker.js';
 import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.js';
+import { makeCode, readCode } from './savecode.js';
+import { Cloud, showCloudCode } from './cloud.js';
 
 // Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
-function keepMeta(m) { saveMeta(m); syncStamp(m); }
+function keepMeta(m) { saveMeta(m); syncStamp(m); cloud.soon(); }
+
+// ---------- backup codes and cloud backup ----------
+
+const SAVE_KEYS = { run: 'funded.run.v1', daily: DAILY_KEY, meta: 'funded.meta.v1' };
+
+/** A stored value, parsed; null when there isn't one or it can't be read. */
+function stored(key) {
+  try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+}
+
+/** The backup code for what this phone holds, or null before there is anything worth keeping. */
+function backupNow() {
+  const run = stored(SAVE_KEYS.run);
+  const daily = stored(SAVE_KEYS.daily);
+  const m = stored(SAVE_KEYS.meta);
+  if (!run && !daily && !(m && (m.tutorialDone || m.rep > 0))) return null;
+  return makeCode({ run, daily, meta: m });
+}
+
+// Cloud backup (js/cloud.js): off until the player switches it on. Its switch
+// and cloud code are this phone's own key, funded.cloud, never in a code.
+const cloud = new Cloud({
+  url: 'https://saves.longlight.games/v1/funded/',
+  key: 'funded.cloud',
+  backup: backupNow,
+  busy: () => S.phase === 'running',
+});
 
 let RULES = TIER1; // tier rules with the run's perks applied
 const N_TICKS = SESSION.candles * SESSION.ticksPerCandle;
@@ -192,6 +221,7 @@ function persist(force = false) {
   lastSave = now;
   const inDay = S.phase === 'running' || S.phase === 'paused';
   saveRun(S.run, inDay ? { day: S.day, elapsed: S.elapsed, revealed: [...S.revealed], mv: ENGINE.version } : null, S.sizeIndex, saveKey());
+  cloud.soon();
 }
 
 function resumeSaved(data) {
@@ -1323,6 +1353,121 @@ function loadImage(src) {
 
 const AUDIO_LABEL = { all: 'Sound: music + effects', sfx: 'Sound: effects only', off: 'Sound: off' };
 
+// ---------- saves ----------
+
+/**
+ * The Saves card, off the title: what is on this phone, the backup code
+ * (copy it, save it as a file, or paste one back) and cloud backup. A code or
+ * a cloud copy is read through readCode (tidySave and tidyMeta) before
+ * anything is written, and replacing what is here takes a second tap.
+ */
+function savesCard(back, note = '') {
+  const saved = loadRun();
+  const c = cloud.state;
+  const where = saved
+    ? (saved.run.funded ? `A funded account, week ${saved.run.funded.week}` : `A ${tierOf(saved.run).short} eval, day ${saved.run.day}`)
+    : 'No eval in progress';
+  const code = backupNow();
+  ui.showCard(`
+    <div class="eyebrow">Saves</div>
+    <h2>On this phone</h2>
+    <p>${ui.esc(where)} · <span class="rep">${meta.rep} Rep</span>. The game saves here as you play.</p>
+    ${note ? `<p class="saves-note" role="status">${ui.esc(note)}</p>` : ''}
+    <h3 class="saves-h">Backup code</h3>
+    <p class="fine">Your careers, Rep, perks and stats as one line of text. Keep it in a note or a file, and paste it back on any device.</p>
+    ${code ? `<textarea id="saveCode" class="savecode" rows="3" readonly spellcheck="false" aria-label="Your backup code">${ui.esc(code)}</textarea>
+    <div class="cta-row"><button class="cta" data-action="copy">Copy</button><button class="cta ghost" data-action="file">Save file</button></div>` : '<p class="fine">Nothing to back up yet.</p>'}
+    <textarea id="pasteCode" class="savecode" rows="2" spellcheck="false" autocomplete="off" placeholder="FND1:…" aria-label="Paste a backup code"></textarea>
+    <div class="cta-row"><button class="cta ghost" data-action="restore">Restore this code</button><button class="cta ghost" data-action="pick">Pick a file</button></div>
+    <input type="file" id="pickCode" accept=".txt,text/plain" hidden>
+    <h3 class="saves-h">Cloud backup <span class="fine">${ui.esc(cloud.status())}</span></h3>
+    <p class="fine">${ui.esc(cloud.info())}</p>
+    <div class="cta-row" role="group" aria-label="Back up to the cloud">
+      <button class="cta ${c.on ? '' : 'ghost'}" data-action="cloudOn" aria-pressed="${c.on}">On</button>
+      <button class="cta ${c.on ? 'ghost' : ''}" data-action="cloudOff" aria-pressed="${!c.on}">Off</button>
+    </div>
+    ${c.code ? `<div class="cloudcode"><span class="fine">Your cloud code</span><b>${ui.esc(showCloudCode(c.code))}</b><button class="cta ghost small" data-action="cloudCopy">Copy</button></div>` : ''}
+    ${c.on ? '<button class="cta ghost small" data-action="cloudNow">Back up now</button>' : ''}
+    <p class="fine">On a new phone, type the cloud code from your other one.</p>
+    <input id="cloudFind" class="savecode" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="Cloud code from your other phone">
+    <button class="cta ghost" data-action="cloudRestore">Restore from cloud</button>
+    <button class="cta ghost" data-action="back">Done</button>
+  `, {
+    back,
+    copy: async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(code); ok = true; } catch { /* selected below instead */ }
+      if (!ok) { const t = document.getElementById('saveCode'); t?.focus(); t?.select(); }
+      savesCard(back, ok ? 'Copied. Paste it somewhere safe, like a note.' : 'Copy was blocked. Select the code and copy it by hand.');
+    },
+    file: () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([code + '\n'], { type: 'text/plain' }));
+      a.download = `funded-backup-${dateKey()}.txt`;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      savesCard(back, `Saved as ${a.download}, usually in Downloads.`);
+    },
+    pick: () => {
+      const input = document.getElementById('pickCode');
+      input.onchange = async () => {
+        const f = input.files?.[0];
+        if (!f || f.size > 200000) return savesCard(back, 'That file is far too big to be a Funded backup.');
+        const text = (await f.text()).trim();
+        savesCard(back, 'The file is in the box below. Tap Restore this code to use it.');
+        const box = document.getElementById('pasteCode');
+        if (box) box.value = text;
+      };
+      input.click();
+      // The card's buttons work once each: draw it again for the next tap.
+      savesCard(back, note);
+    },
+    restore: () => restoreCode(document.getElementById('pasteCode')?.value ?? '', back),
+    cloudOn: () => { cloud.setOn(true); savesCard(back); setTimeout(() => S.phase === 'title' && savesCard(back), 2500); },
+    cloudOff: () => { cloud.setOn(false); savesCard(back); },
+    cloudNow: () => { cloud.now(); setTimeout(() => savesCard(back), 2500); },
+    cloudCopy: async () => {
+      let ok = false;
+      try { await navigator.clipboard.writeText(showCloudCode(c.code)); ok = true; } catch { /* write it down */ }
+      savesCard(back, ok ? 'Cloud code copied. Keep it somewhere safe.' : 'Copy was blocked. Write the cloud code down instead.');
+    },
+    cloudRestore: async () => {
+      const typed = document.getElementById('cloudFind')?.value ?? '';
+      const found = await cloud.find(typed);
+      if (!found.ok) return savesCard(back, found.reason);
+      restoreCode(found.backup, back, { code: typed, savedAt: found.savedAt });
+    },
+  });
+}
+
+/** Check a code, ask once, then write it and start again from the title with it. */
+function restoreCode(text, back, fromCloud = null) {
+  const r = readCode(text);
+  if (!r.ok) return savesCard(back, r.reason);
+  const here = loadRun() || meta.rep > 0 || meta.tutorialDone;
+  const go = () => {
+    try {
+      if (r.run) localStorage.setItem(SAVE_KEYS.run, JSON.stringify(r.run)); else localStorage.removeItem(SAVE_KEYS.run);
+      if (r.daily) localStorage.setItem(SAVE_KEYS.daily, JSON.stringify(r.daily)); else localStorage.removeItem(SAVE_KEYS.daily);
+      localStorage.setItem(SAVE_KEYS.meta, JSON.stringify(r.meta));
+    } catch {
+      return savesCard(back, 'This browser wouldn’t save it (storage full or blocked).');
+    }
+    meta = loadMeta();
+    syncStamp(meta);
+    if (fromCloud) cloud.adopt(fromCloud.code, fromCloud.savedAt);
+    title();
+  };
+  if (!here) return go();
+  ui.showCard(`
+    <div class="eyebrow">Saves</div>
+    <h2>Replace this phone’s game?</h2>
+    <p>The code holds ${r.meta.rep} Rep${r.run ? ' and an eval in progress' : ''}. It replaces everything saved here (${meta.rep} Rep${loadRun() ? ' and an eval in progress' : ''}). This can’t be undone.</p>
+    <button class="cta" data-action="go">Replace and load</button>
+    <button class="cta ghost" data-action="back">Cancel</button>
+  `, { go, back: () => savesCard(back) });
+}
+
 function title() {
   S.phase = 'title';
   setScene('menu');
@@ -1357,6 +1502,7 @@ function title() {
     <button class="cta ghost" data-action="shop">Perk shop · <span class="rep">${meta.rep} Rep</span></button>
     <div class="cta-row"><button class="cta ghost" data-action="stats">Career stats</button>
     <button class="cta ghost" data-action="guides">Guides</button></div>`}
+    <button class="cta ghost small" data-action="saves">Saves</button>
     <button class="cta ghost small" data-action="audio">${AUDIO_LABEL[audioMode()]}</button>
     <div class="fine">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
     <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>
@@ -1369,6 +1515,7 @@ function title() {
     shop: () => shop(title),
     stats: () => statsCard(title),
     guides: () => guidesCard(title),
+    saves: () => savesCard(title),
   }, { cls: 'title-card', clear: true });
 }
 

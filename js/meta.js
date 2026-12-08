@@ -131,15 +131,19 @@ export function favouriteEdge(stats) {
 
 export function loadMeta() {
   try {
-    const m = JSON.parse(localStorage.getItem(KEY) || 'null');
-    if (!m || typeof m.rep !== 'number') return defaultMeta();
-    const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
-    // Only perks and mandates the game has, each once: a damaged record must not start a run with one it can't look up.
-    const known = (list, table) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => table.some((x) => x.id === id));
-    return { ...defaultMeta(), ...m, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: obj(m.daily), seen: obj(m.seen) };
+    return tidyMeta(JSON.parse(localStorage.getItem(KEY) || 'null'));
   } catch {
     return defaultMeta();
   }
+}
+
+/** A career record from storage or a backup code, put right: a damaged one reads as a fresh record. */
+export function tidyMeta(m) {
+  if (!m || typeof m !== 'object' || typeof m.rep !== 'number' || !Number.isFinite(m.rep)) return defaultMeta();
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  // Only perks and mandates the game has, each once: a damaged record must not start a run with one it can't look up.
+  const known = (list, table) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => table.some((x) => x.id === id));
+  return { ...defaultMeta(), ...m, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: obj(m.daily), seen: obj(m.seen) };
 }
 
 export function saveMeta(meta) {

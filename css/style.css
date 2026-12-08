@@ -742,3 +742,15 @@ button:focus-visible { outline: 0.5cqw solid var(--lilac); outline-offset: 0.3cq
   padding: 2.4cqw 5cqw; border-radius: 2cqw;
   background: transparent; color: var(--ivory); border: 1px solid var(--lilac); cursor: pointer;
 }
+
+/* Saves (0.11.0.0): the backup code and cloud backup, off the title. */
+.saves-h { margin: 4cqw 0 0; font-size: 4.2cqw; display: flex; justify-content: space-between; align-items: baseline; gap: 2cqw; }
+.saves-h .fine { margin: 0; }
+.saves-note { color: var(--lilac); font-size: 3.2cqw; }
+.savecode { width: 100%; box-sizing: border-box; margin-top: 2cqw; padding: 2cqw; font: 3cqw/1.35 ui-monospace, Menlo, monospace; color: #FAF9F5; background: rgba(20, 20, 19, 0.6); border: 1px solid rgba(180, 140, 232, 0.4); border-radius: 2cqw; word-break: break-all; resize: none; }
+input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppercase; }
+.cloudcode { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.5cqw 2cqw; margin-top: 2cqw; padding: 2cqw 3cqw; border: 1px dashed rgba(180, 140, 232, 0.5); border-radius: 2cqw; text-align: left; }
+.cloudcode .fine { margin: 0; text-align: left; }
+.cloudcode b { font: 600 4.2cqw ui-monospace, Menlo, monospace; letter-spacing: 0.04em; }
+.cloudcode .cta { grid-column: 2; grid-row: 1 / span 2; }
+.cta[aria-pressed="true"] { font-weight: 700; }
