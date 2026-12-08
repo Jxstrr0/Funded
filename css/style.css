@@ -787,3 +787,19 @@ input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppe
 .mfbody .fine { text-align: left; }
 .mrow:focus-visible, .mfold summary:focus-visible { outline: 2px solid var(--lilac); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .mrow::after, .mfold summary::after { transition: none; } }
+
+/* The start screen in the layout every Longlight game shares (Kelbo, 8 December 2026): one big button,
+   this game's own extras in a grid, then Saves, Settings and Help in that order, then the studio foot. */
+.cta.big { display: flex; flex-direction: column; align-items: center; gap: 0.4cqw; min-height: 15cqw; justify-content: center; font-size: 5cqw; }
+.cta.big small { font-size: 3cqw; font-weight: 500; opacity: 0.8; letter-spacing: 0; }
+.tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2cqw; margin-top: 2.4cqw; }
+.card .tgrid .cta.ghost { margin-top: 0; min-height: 11.5cqw; display: flex; align-items: center; justify-content: center; padding: 1.6cqw 2cqw; line-height: 1.2; }
+.tshared { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2cqw; margin-top: 2.4cqw; }
+.card .tshared .cta.ghost { position: relative; margin-top: 0; min-height: 12cqw; display: flex; align-items: center; justify-content: center; gap: 1.4cqw; padding: 0 1cqw;
+  border-color: transparent; background: rgba(250, 249, 245, 0.07); color: var(--ivory); font-size: 3.4cqw; }
+.tshared svg { width: 4.8cqw; height: 4.8cqw; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tshared .sdot { position: absolute; top: 1.6cqw; right: 2cqw; width: 2.2cqw; height: 2.2cqw; border-radius: 50%; background: var(--up); }
+.tshared .sdot.warn { background: var(--amber); }
+.fine.keys { display: none; }
+@media (hover: hover) and (pointer: fine) { .fine.keys { display: block; } }
+.ver a { color: inherit; }
