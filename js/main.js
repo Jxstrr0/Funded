@@ -741,6 +741,11 @@ function closingBell() {
 
 const REVIEW = '<button class="cta ghost small" data-action="review">Review the day</button>';
 
+// A quiet link to the studio's tip page, on the cards that end a run (fired,
+// not funded, the Daily's result). It opens in a new tab and has no
+// data-action, so the card behind it stays as it was.
+const SUPPORT = `<a class="hub support" href="${ui.esc(STUDIO.supportUrl)}" target="_blank" rel="noopener">${ui.esc(STUDIO.supportLabel)}</a>`;
+
 /** A results card with a "Review the day" button that comes back to it. */
 function resultCard(html, actions, opts) {
   const show = () => ui.showCard(html, { ...actions, review: () => reviewDay(show) }, opts);
@@ -790,6 +795,7 @@ function fire(rule) {
     <button class="cta" data-action="again">New eval</button>
     <button class="cta ghost" data-action="shop">Perk shop</button>
     ${REVIEW}
+    ${SUPPORT}
   `, { again: newCareer, shop: () => shop(newCareer) });
 }
 
@@ -813,6 +819,7 @@ function evalOver(rule, earned = []) {
     <button class="cta" data-action="again">New eval</button>
     <button class="cta ghost" data-action="shop">Perk shop</button>
     ${REVIEW}
+    ${SUPPORT}
   `, { again: newCareer, shop: () => shop(newCareer) });
 }
 
@@ -1135,6 +1142,7 @@ function dailyOver(o, earnedDay = []) {
       ${REVIEW}
       <button class="cta ghost" data-action="practice">Practice again</button>
       <button class="cta ghost small" data-action="back">Back to the title</button>
+      ${SUPPORT}
     `, {
       share: () => shareDaily(d.key, show),
       review: () => reviewDay(() => show(note)),
