@@ -759,3 +759,31 @@ input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppe
 .cloudcode b { font: 600 4.2cqw ui-monospace, Menlo, monospace; letter-spacing: 0.04em; }
 .cloudcode .cta { grid-column: 2; grid-row: 1 / span 2; }
 .cta[aria-pressed="true"] { font-weight: 700; }
+
+/* The shared Longlight menu layout (0.12.1.0): the Saves block, rows and folds in Settings and the
+   pause card, in Funded's own colours. Rows are at least 56 px tall for a thumb. */
+.msaves, .mlist { margin: 3cqw 0; border: 1px solid rgba(250, 249, 245, 0.1); border-radius: 2cqw; overflow: hidden; background: rgba(250, 249, 245, 0.03); }
+.mhd { display: flex; align-items: center; justify-content: space-between; gap: 2cqw; padding: 3cqw 4cqw 2cqw; font-size: 4.2cqw; }
+.mbadge { font-size: 2.8cqw; font-weight: 700; padding: 0.8cqw 2.2cqw; border-radius: 99px; border: 1px solid currentColor; }
+.mbadge.ok { color: var(--up); }
+.mbadge.warn { color: var(--amber); }
+.mrow { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 2cqw 4cqw; border-top: 1px solid rgba(250, 249, 245, 0.08); text-align: left; color: var(--ivory); }
+.mlist .mrow:first-child { border-top: 0; }
+.mrow > span { flex: 1; display: grid; gap: 0.6cqw; }
+.mrow b { font-size: 3.8cqw; }
+.mrow small { font-size: 3cqw; color: rgba(250, 249, 245, 0.6); }
+.mrow small.mwarn { color: var(--amber); }
+.mrow::after, .mfold summary::after { content: '›'; font-size: 5.4cqw; color: var(--lilac); padding-left: 2cqw; transition: transform 0.15s; }
+.mrow:active { background: rgba(180, 140, 232, 0.1); }
+.mfold { margin-top: 2cqw; border: 1px solid rgba(250, 249, 245, 0.1); border-radius: 2cqw; background: rgba(250, 249, 245, 0.03); }
+.mfold summary { display: flex; align-items: center; gap: 2cqw; min-height: 56px; padding: 1cqw 4cqw; cursor: pointer; list-style: none; }
+.mfold summary::-webkit-details-marker { display: none; }
+.mfold summary b { flex: none; font-size: 3.8cqw; }
+.mfold summary small { flex: 1; text-align: right; font-size: 3cqw; color: rgba(250, 249, 245, 0.6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mfold[open] summary small { visibility: hidden; }
+.mfold[open] summary::after { transform: rotate(90deg); }
+.mfbody { padding: 0 4cqw 3cqw; border-top: 1px solid rgba(250, 249, 245, 0.08); }
+.mfbody .cta-row { margin-top: 3cqw; }
+.mfbody .fine { text-align: left; }
+.mrow:focus-visible, .mfold summary:focus-visible { outline: 2px solid var(--lilac); outline-offset: -2px; }
+@media (prefers-reduced-motion: reduce) { .mrow::after, .mfold summary::after { transition: none; } }
