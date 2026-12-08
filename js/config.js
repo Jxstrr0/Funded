@@ -117,12 +117,14 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.10.1.0';
+export const VERSION = '0.10.2.0';
 
 // Studio links and shared art.
 export const STUDIO = {
   hubUrl: 'https://longlight.games', // "More games" link on the title screen
   hubLabel: 'More games at longlight.games',
+  supportUrl: 'https://longlight.games/support.html', // the studio's tip page; linked from the end cards
+  supportLabel: 'Support Longlight',
   firedBackdrop: 'assets/desk-fired.jpg', // the cardboard box
   // Rendered camera move from the wide shot onto the desk (art/build_scene.py --dolly).
   // If it can't play (or reduced motion is on), the CSS zoom in css/style.css is used.
