@@ -491,10 +491,12 @@ function pause() {
   fx.danger(false);
   setScene('quiet');
   persist(true);
+  pauseCard();
 }
 
 function resume() {
   if (S.phase !== 'paused') return;
+  if (pauseUp) { pauseUp = false; ui.hideCard(); }
   unlockAudio();
   S.phase = 'running';
   S.prevNow = null;
@@ -1270,20 +1272,21 @@ function guideCard(kind, next, label = 'Got it') {
   ui.showCard(`${guideHtml(kind)}<button class="cta" data-action="next" style="margin-top:3cqw">${ui.esc(label)}</button>`, { next });
 }
 
-function guidesCard(back) {
+function guidesCard(back, { midDay = false } = {}) {
+  // Mid-day (from the pause card) the training day would replace the day in hand, so it isn't offered.
   ui.showCard(`
     <div class="eyebrow">Guides</div>
     <h2>How the desks work</h2>
-    <button class="cta ghost" data-action="tut">Training day (Tier 1)</button>
+    ${midDay ? '' : '<button class="cta ghost" data-action="tut">Training day (Tier 1)</button>'}
     <button class="cta ghost" data-action="fut">Futures (Tier 2)</button>
     <button class="cta ghost" data-action="opt">Options (Tier 3)</button>
     <button class="cta ghost" data-action="days">Day types</button>
     <button class="cta small" data-action="back" style="margin-top:3cqw">Back</button>
   `, {
     tut: () => intro(startTutorial),
-    fut: () => guideCard('futures', () => guidesCard(back), 'Back'),
-    opt: () => guideCard('options', () => guidesCard(back), 'Back'),
-    days: () => guideCard('days', () => guidesCard(back), 'Back'),
+    fut: () => guideCard('futures', () => guidesCard(back, { midDay }), 'Back'),
+    opt: () => guideCard('options', () => guidesCard(back, { midDay }), 'Back'),
+    days: () => guideCard('days', () => guidesCard(back, { midDay }), 'Back'),
     back,
   });
 }
@@ -1358,6 +1361,96 @@ function loadImage(src) {
 
 const AUDIO_LABEL = { all: 'Sound: music + effects', sfx: 'Sound: effects only', off: 'Sound: off' };
 
+// ---------- menus: the shared Longlight layout (0.12.1.0) ----------
+// Kelbo, 8 December 2026: the same pause and settings layout in every Longlight
+// game, each keeping its own look. The pause card: Resume, a Sound switch, then
+// Saves, Settings and Guides as rows, Quit to title and Support Longlight. Settings:
+// a Saves block on top (On this phone, Backup code, Cloud backup, each with its
+// state, and how many places the career is kept), then folds Sound, Controls,
+// Help and about, one open at a time (Funded has no display or game settings to
+// fold). Nothing new is stored: the sound mode is the same funded.audio.v1.
+
+const AUDIO_CHOICES = [['all', 'Music + effects'], ['sfx', 'Effects only'], ['off', 'Off']];
+let pauseUp = false;   // the pause card is showing (Resume or the P key closes it)
+let openFold = null;   // the one open fold in Settings
+
+function setAudioMode(m) { for (let i = 0; i < 3 && audioMode() !== m; i++) cycleAudioMode(); }
+
+/** How many places the career is kept: this phone, plus the cloud once a copy has gone up. */
+function savesPlaces() {
+  const c = cloud.state;
+  return 1 + (c.on && c.code && c.last && !cloud.error ? 1 : 0);
+}
+
+function savesBlock() {
+  const c = cloud.state;
+  const n = savesPlaces();
+  const ok = c.on && !cloud.error;
+  const row = (action, name, state, warn = false) =>
+    `<button class="mrow" data-action="${action}"><span><b>${name}</b><small${warn ? ' class="mwarn"' : ''}>${ui.esc(state)}</small></span></button>`;
+  return `<div class="msaves"><div class="mhd"><b>Saves</b><span class="mbadge ${n > 1 ? 'ok' : 'warn'}">${n > 1 ? `Safe in ${n} places` : 'Only on this phone'}</span></div>
+    ${row('svPhone', 'On this phone', `${savesWhere()} · saves as you play`)}
+    ${row('svCode', 'Backup code', 'Copy it or save it as a file')}
+    ${row('svCloud', 'Cloud backup', c.on ? cloud.status() : 'Off · keeps a free copy online', !ok)}</div>`;
+}
+
+function settingsCard(back) {
+  pauseUp = false;
+  const mode = audioMode();
+  const fold = (id, name, sum, body) =>
+    `<details class="mfold" data-fold="${id}"${openFold === id ? ' open' : ''}><summary><b>${name}</b><small>${ui.esc(sum)}</small></summary><div class="mfbody">${body}</div></details>`;
+  const touch = matchMedia('(pointer: coarse)').matches;
+  ui.showCard(`
+    <div class="eyebrow">Settings</div>
+    ${savesBlock()}
+    ${fold('sound', 'Sound', AUDIO_CHOICES.find((a) => a[0] === mode)[1], `<div class="cta-row" role="radiogroup" aria-label="Sound">${AUDIO_CHOICES.map(([k, n]) =>
+      `<button class="cta ${k === mode ? '' : 'ghost'} small" role="radio" aria-checked="${k === mode}" data-action="snd_${k}">${n}</button>`).join('')}</div>
+      <p class="fine">Music plays on the title and between days. M switches sound on a keyboard.</p>`)}
+    ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">On a phone, tap BUY, SELL and FLATTEN on the desk monitor; the pause button is in the corner of the top screen.</p>
+      <p class="fine">Keyboard: B buy · S sell · F flatten · 1–3 size · P or Space pause · M sound.</p>`)}
+    ${fold('help', 'Help and about', 'guides, the studio', `<button class="cta ghost" data-action="guides">Guides</button>
+      <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>`)}
+    ${SUPPORT}
+    <div class="ver">Funded v${ui.esc(VERSION)} · © 2026 Kelbo / Longlight Interactive</div>
+    <button class="cta ghost" data-action="back">Done</button>
+  `, {
+    back: () => { openFold = null; back(); },
+    svPhone: () => savesCard(() => settingsCard(back)),
+    svCode: () => savesCard(() => settingsCard(back), '', 'code'),
+    svCloud: () => savesCard(() => settingsCard(back), '', 'cloud'),
+    guides: () => guidesCard(() => settingsCard(back), { midDay: S.phase === 'paused' }),
+    ...Object.fromEntries(AUDIO_CHOICES.map(([k]) => [`snd_${k}`, () => { setAudioMode(k); openFold = 'sound'; settingsCard(back); }])),
+  });
+}
+
+/** The pause card: over the paused day, which stays saved where it stopped. */
+function pauseCard() {
+  if (S.phase !== 'paused') return;
+  pauseUp = true;
+  const tier = S.run ? (S.run.funded ? `Funded · week ${S.run.funded.week}` : `${tierOf(S.run).short} · day ${S.run.day}`) : '';
+  const n = savesPlaces();
+  ui.showCard(`
+    <div class="eyebrow">Paused${tier ? ` · ${ui.esc(tier)}` : ''}</div>
+    <h2>Paused</h2>
+    <button class="cta" data-action="resume">Resume</button>
+    <button class="cta ghost small" data-action="sound" aria-label="Sound, tap to change">${AUDIO_LABEL[audioMode()]}</button>
+    <div class="mlist">
+      <button class="mrow" data-action="saves"><span><b>Saves</b><small${n > 1 ? '' : ' class="mwarn"'}>${n > 1 ? `Safe in ${n} places` : 'Only on this phone'}</small></span></button>
+      <button class="mrow" data-action="settings"><span><b>Settings</b><small>Sound, controls, help</small></span></button>
+      <button class="mrow" data-action="guides"><span><b>Guides</b><small>Futures, options, day types</small></span></button>
+    </div>
+    <button class="cta ghost small" data-action="quit">Quit to title · the day waits for you</button>
+    ${SUPPORT}
+  `, {
+    resume: () => resume(),
+    sound: () => { cycleAudioMode(); pauseCard(); },
+    saves: () => { pauseUp = false; savesCard(pauseCard); },
+    settings: () => settingsCard(pauseCard),
+    guides: () => { pauseUp = false; guidesCard(pauseCard, { midDay: true }); },
+    quit: () => { pauseUp = false; title(); },
+  });
+}
+
 // ---------- saves ----------
 
 /**
@@ -1366,26 +1459,30 @@ const AUDIO_LABEL = { all: 'Sound: music + effects', sfx: 'Sound: effects only',
  * a cloud copy is read through readCode (tidySave and tidyMeta) before
  * anything is written, and replacing what is here takes a second tap.
  */
-function savesCard(back, note = '') {
+function savesWhere() {
   const saved = loadRun();
-  const c = cloud.state;
-  const where = saved
+  return saved
     ? (saved.run.funded ? `A funded account, week ${saved.run.funded.week}` : `A ${tierOf(saved.run).short} eval, day ${saved.run.day}`)
     : 'No eval in progress';
+}
+
+function savesCard(back, note = '', part = '') {
+  const c = cloud.state;
+  const where = savesWhere();
   const code = backupNow();
   ui.showCard(`
     <div class="eyebrow">Saves</div>
     <h2>On this phone</h2>
     <p>${ui.esc(where)} · <span class="rep">${meta.rep} Rep</span>. The game saves here as you play.</p>
     ${note ? `<p class="saves-note" role="status">${ui.esc(note)}</p>` : ''}
-    <h3 class="saves-h">Backup code</h3>
+    <h3 class="saves-h" id="svCode">Backup code</h3>
     <p class="fine">Your careers, Rep, perks and stats as one line of text. Keep it in a note or a file, and paste it back on any device.</p>
     ${code ? `<textarea id="saveCode" class="savecode" rows="3" readonly spellcheck="false" aria-label="Your backup code">${ui.esc(code)}</textarea>
     <div class="cta-row"><button class="cta" data-action="copy">Copy</button><button class="cta ghost" data-action="file">Save file</button></div>` : '<p class="fine">Nothing to back up yet.</p>'}
     <textarea id="pasteCode" class="savecode" rows="2" spellcheck="false" autocomplete="off" placeholder="FND1:…" aria-label="Paste a backup code"></textarea>
     <div class="cta-row"><button class="cta ghost" data-action="restore">Restore this code</button><button class="cta ghost" data-action="pick">Pick a file</button></div>
     <input type="file" id="pickCode" accept=".txt,text/plain" hidden>
-    <h3 class="saves-h">Cloud backup <span class="fine">${ui.esc(cloud.status())}</span></h3>
+    <h3 class="saves-h" id="svCloud">Cloud backup <span class="fine">${ui.esc(cloud.status())}</span></h3>
     <p class="fine">${ui.esc(cloud.info())}</p>
     <div class="cta-row" role="group" aria-label="Back up to the cloud">
       <button class="cta ${c.on ? '' : 'ghost'}" data-action="cloudOn" aria-pressed="${c.on}">On</button>
@@ -1443,6 +1540,9 @@ function savesCard(back, note = '') {
       restoreCode(found.backup, back, { code: typed, savedAt: found.savedAt });
     },
   });
+  // Opened from a row of the Saves block in Settings or the pause card: start at that part.
+  const to = part === 'code' ? 'svCode' : part === 'cloud' ? 'svCloud' : '';
+  if (to) document.getElementById(to)?.scrollIntoView({ block: 'start' });
 }
 
 /** Check a code, ask once, then write it and start again from the title with it. */
@@ -1507,8 +1607,8 @@ function title() {
     <button class="cta ghost" data-action="shop">Perk shop · <span class="rep">${meta.rep} Rep</span></button>
     <div class="cta-row"><button class="cta ghost" data-action="stats">Career stats</button>
     <button class="cta ghost" data-action="guides">Guides</button></div>`}
-    <button class="cta ghost small" data-action="saves">Saves</button>
-    <button class="cta ghost small" data-action="audio">${AUDIO_LABEL[audioMode()]}</button>
+    <div class="cta-row"><button class="cta ghost small" data-action="saves">Saves</button>
+    <button class="cta ghost small" data-action="settings">Settings</button></div>
     <div class="fine">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
     <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>
     ${supporter.yes()
@@ -1517,7 +1617,7 @@ function title() {
     <div class="fine ll-thanks">Thanks to everyone who supports Longlight.</div>
     <div class="ver">v${ui.esc(VERSION)}</div>
   `, {
-    audio: () => { cycleAudioMode(); title(); },
+    settings: () => settingsCard(title),
     start: () => (fresh ? intro(startTutorial) : newCareer()),
     cont: () => intro(() => resumeSaved(saved)),
     daily: () => (early ? dailyEarlyCard() : dsaved ? intro(() => resumeSaved(dsaved)) : dailyCard(ch)),
@@ -1604,12 +1704,21 @@ async function boot() {
     onPause: pause,
     onResume: resume,
     onTogglePause: () => (S.phase === 'running' ? pause() : resume()),
-    onAudio: () => { cycleAudioMode(); if (S.phase === 'title') title(); },
+    onAudio: () => { cycleAudioMode(); if (pauseUp) pauseCard(); },
   });
   chart = new Chart(document.getElementById('chart'));
   initClicker();
   // Card art that fails to load is dropped, leaving the plain text card.
   document.getElementById('card').addEventListener('error', (e) => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
+  // Settings folds: one open at a time, remembered while Settings is drawn again.
+  document.getElementById('card').addEventListener('toggle', (e) => {
+    const d = e.target;
+    if (!d.matches?.('details.mfold')) return;
+    if (d.open) {
+      openFold = d.dataset.fold;
+      document.querySelectorAll('#card details.mfold[open]').forEach((x) => { if (x !== d) x.open = false; });
+    } else if (openFold === d.dataset.fold) openFold = null;
+  }, true);
   // Only the title's own backdrop holds up the title. The desk and the intro
   // clip load after it, so a slow phone connection gets to the menu sooner.
   await loadImage('assets/wide.jpg');
