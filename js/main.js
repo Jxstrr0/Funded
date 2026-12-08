@@ -1593,29 +1593,40 @@ function title() {
   const contLabel = saved && (saved.run.funded
     ? `Continue · Funded · Week ${saved.run.funded.week}`
     : `Continue · ${tierOf(saved.run).short} · Day ${saved.run.day}`);
+  // The start screen in the layout every Longlight game shares (Kelbo, 8 December 2026; each game keeps
+  // its own look): one big button, this game's own extras, then Saves, Settings and Help in that order,
+  // then the studio foot. The Saves dot is the Settings Saves card's count.
+  const n = savesPlaces();
+  const dot = `<i class="sdot${n > 1 ? '' : ' warn'}" aria-hidden="true"></i>`;
+  const where = saved && (saved.run.funded
+    ? `Funded · Week ${saved.run.funded.week}`
+    : `${tierOf(saved.run).short} · Day ${saved.run.day}`);
   ui.showCard(`
     <div class="eyebrow">Longlight Interactive</div>
     <h1>Funded<span class="dot">.</span></h1>
-    <p>The firm gives you $25,000 and five days. Make <b>+$1,500</b>.
+    ${fresh ? `<p>The firm gives you $25,000 and five days. Make <b>+$1,500</b>.
       Lose <b>$750</b> in a day, touch the drawdown floor, or hold through the bell, and you're out.
       Pass to move up: $50k futures, then $100k options, then a funded account that pays out weekly.</p>
-    <p style="font-size:3.2cqw">Size buys a share of your buying power. News times are marked on the clock.</p>
-    ${saved ? `<button class="cta" data-action="cont">${ui.esc(contLabel)}</button>
-    <button class="cta ghost" data-action="start">New eval</button>`
-    : `<button class="cta" data-action="start">${fresh ? 'Start training day' : 'Start eval'}</button>`}
-    ${fresh ? '' : `<button class="cta ghost" data-action="daily">${ui.esc(dailyLabel)}</button>
-    <button class="cta ghost" data-action="shop">Perk shop · <span class="rep">${meta.rep} Rep</span></button>
-    <div class="cta-row"><button class="cta ghost" data-action="stats">Career stats</button>
-    <button class="cta ghost" data-action="guides">Guides</button></div>`}
-    <div class="cta-row"><button class="cta ghost small" data-action="saves">Saves</button>
-    <button class="cta ghost small" data-action="settings">Settings</button></div>
-    <div class="fine">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
-    <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>
+    <p style="font-size:3.2cqw">Size buys a share of your buying power. News times are marked on the clock.</p>`
+    : '<p>Pass the eval, move up a tier, get funded.</p>'}
+    ${saved ? `<button class="cta big" data-action="cont" aria-label="${ui.esc(contLabel)}">Continue<small>${ui.esc(where)}</small></button>`
+    : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'A guided first day, then your first eval' : '$25,000, five days, +$1,500 to pass'}</small></button>`}
+    ${fresh ? '' : `<div class="tgrid">
+      ${saved ? '<button class="cta ghost" data-action="start">New eval</button>' : ''}
+      <button class="cta ghost" data-action="daily">${ui.esc(dailyLabel)}</button>
+      <button class="cta ghost" data-action="shop"><span>Perk shop · <span class="rep">${meta.rep} Rep</span></span></button>
+      <button class="cta ghost" data-action="stats">Career stats</button></div>`}
+    <div class="tshared" role="group" aria-label="Saves, settings and help">
+      <button class="cta ghost" data-action="saves" aria-label="Saves, ${n > 1 ? `safe in ${n} places` : 'only on this phone'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z M5 8l2-3h10l2 3 M10 12h4"/></svg>Saves${fresh ? '' : dot}</button>
+      <button class="cta ghost" data-action="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
+      <button class="cta ghost" data-action="guides"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></svg>Help</button>
+    </div>
+    <div class="fine keys">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
     ${supporter.yes()
       ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>'
       : `<a class="hub ll-signin" href="${ui.esc(SIGN_IN_URL)}" target="_blank" rel="noopener">Longlight Supporter? Sign in</a>`}
     <div class="fine ll-thanks">Thanks to everyone who supports Longlight.</div>
-    <div class="ver">v${ui.esc(VERSION)}</div>
+    <div class="ver">A Longlight Interactive game · v${ui.esc(VERSION)} · <a href="${ui.esc(STUDIO.hubUrl)}">More games</a></div>
   `, {
     settings: () => settingsCard(title),
     start: () => (fresh ? intro(startTutorial) : newCareer()),
