@@ -28,9 +28,30 @@ const known = (list, table) => [...new Set(Array.isArray(list) ? list : [])].fil
  * progress whose clock isn't one the game could have saved is thrown away, so
  * that day restarts from its open: the game catches the clock up one tick at
  * a time, and a tick far below zero kept it busy for good.
+ * A run whose own numbers (day, balances, history) are not real numbers
+ * comes back as null: no run saved.
  * A save the game wrote itself comes back unchanged.
  */
+const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+// The run's own numbers. A code or a cloud copy with text or null in their place was accepted and the
+// desk read "BAL $NaN", "Day null of 5" (0.13.0.1): such a run is not one the game could have saved.
+function runSound(run) {
+  if (!Number.isInteger(run.day) || run.day < 1 || run.day > 1e6) return false;
+  for (const k of ['balance', 'highEod', 'floor', 'daysCounted']) if (!fin(run[k])) return false;
+  for (const k of ['seed', 'rewinds', 'mulligans']) if (k in run && !fin(run[k])) return false;
+  if ('tier' in run && typeof run.tier !== 'string') return false;
+  if (!Array.isArray(run.history)) return false;
+  for (const h of run.history) if (!h || typeof h !== 'object' || !fin(h.pnl) || !fin(h.balance)) return false;
+  const f = run.funded;
+  if (f != null && (typeof f !== 'object' || !fin(f.week) || !fin(f.paid) || ('weeks' in f && !Array.isArray(f.weeks)))) return false;
+  return true;
+}
+// The numbers of a day in progress (rules.newDay): any that is not a real number restarts the day.
+const DAY_NUMBERS = ['startBalance', 'buyingPower', 'mult', 'qty', 'avg', 'realized', 'trades'];
+
 export function tidySave(data) {
+  if (!runSound(data.run)) return null; // reads as no run saved; the career record is checked on its own (tidyMeta)
+  if ('sizeIndex' in data && data.sizeIndex != null && !(Number.isInteger(data.sizeIndex) && data.sizeIndex >= 0)) delete data.sizeIndex;
   for (const [key, table] of [['edges', EDGES], ['mandates', MANDATES], ['perks', PERKS]]) {
     if (key in data.run) data.run[key] = known(data.run[key], table);
   }
@@ -40,7 +61,8 @@ export function tidySave(data) {
     const sound = d && typeof d === 'object'
       && Number.isInteger(d.tick) && d.tick >= -1 && d.tick < N_TICKS // -1 is "no tick yet"
       && Number.isFinite(live.elapsed) && live.elapsed >= 0 && live.elapsed <= DAY_MS
-      && Array.isArray(live.revealed);
+      && Array.isArray(live.revealed)
+      && DAY_NUMBERS.every((k) => fin(d[k]));
     if (!sound) data.live = null;
   }
   return data;

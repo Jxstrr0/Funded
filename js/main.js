@@ -1035,7 +1035,7 @@ function statsCard(back) {
   const evals = st.passed.tier1 + st.passed.tier2 + st.passed.tier3 + st.fired + st.notFunded;
   ui.showCard(`
     <div class="eyebrow">Career stats</div>
-    <h2>${st.careers} career${st.careers === 1 ? '' : 's'}</h2>
+    <h2>${ui.esc(st.careers)} career${st.careers === 1 ? '' : 's'}</h2>
     ${ui.rows([
       ['Evals played', String(evals)],
       [`Passed · ${short('tier1')}`, String(st.passed.tier1), st.passed.tier1 ? 'up' : ''],
