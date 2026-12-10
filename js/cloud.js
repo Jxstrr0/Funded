@@ -22,7 +22,8 @@ const KEEPALIVE_MAX = 60_000; // a keepalive request may carry about 64 KB at mo
 const MAX_TIME = 8.64e15;
 
 export function cleanCloudCode(text) {
-  const c = String(text ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '');
+  // only text can be a code: String() on an object with a broken toString throws (0.13.0.1)
+  const c = (typeof text === 'string' ? text : '').toUpperCase().replace(/[^0-9A-Z]/g, '');
   return c.length === 16 && [...c].every((ch) => ABC.includes(ch)) ? c : null;
 }
 

@@ -37,8 +37,25 @@ export function defaultStats() {
 /** Stats from a stored meta, filling anything missing (older saves). */
 export function statsOf(meta) {
   const d = defaultStats();
-  const s = meta.stats && typeof meta.stats === 'object' ? meta.stats : { ...d, partial: (meta.runs || 0) > 0 };
-  return { ...d, ...s, passed: { ...d.passed, ...s.passed }, edgePicks: { ...s.edgePicks } };
+  const s = meta.stats && typeof meta.stats === 'object' && !Array.isArray(meta.stats) ? meta.stats : { ...d, partial: (meta.runs || 0) > 0 };
+  // A record can come from a backup code or a cloud copy, so every stat is rebuilt by type (0.13.0.1):
+  // text in place of a count used to reach the Career stats card as markup.
+  const fin = (v) => typeof v === 'number' && Number.isFinite(v);
+  const count = (v) => (fin(v) && v >= 0 ? v : 0);
+  const tier = (v) => (TIER_ORDER.includes(v) ? v : null);
+  const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+  const out = { ...d };
+  for (const k of ['careers', 'fired', 'notFunded', 'days', 'greenDays', 'longestCareer', 'repEarned', 'payouts', 'paidTotal', 'bestPaid']) out[k] = count(s[k]);
+  for (const t of TIER_ORDER) out.passed[t] = count(obj(s.passed)[t]);
+  out.topTier = tier(s.topTier);
+  const bd = obj(s.bestDay);
+  out.bestDay = fin(bd.pnl) ? { pnl: bd.pnl, tier: tier(bd.tier) } : null;
+  const bdl = obj(s.bestDaily);
+  out.bestDaily = fin(bdl.pnl) && fin(bdl.n) ? { pnl: bdl.pnl, n: bdl.n, tier: tier(bdl.tier) } : null;
+  out.edgePicks = {};
+  for (const [id, n] of Object.entries(obj(s.edgePicks))) if (id !== '__proto__' && fin(n) && n > 0) out.edgePicks[id] = n;
+  out.partial = s.partial === true;
+  return out;
 }
 
 function higherTier(a, b) {
@@ -143,7 +160,8 @@ export function tidyMeta(m) {
   const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
   // Only perks and mandates the game has, each once: a damaged record must not start a run with one it can't look up.
   const known = (list, table) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => table.some((x) => x.id === id));
-  return { ...defaultMeta(), ...m, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: obj(m.daily), seen: obj(m.seen) };
+  const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
+  return { ...defaultMeta(), ...m, runs: count(m.runs), passes: count(m.passes), tutorialDone: m.tutorialDone === true, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: obj(m.daily), seen: obj(m.seen) };
 }
 
 export function saveMeta(meta) {

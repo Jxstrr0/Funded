@@ -101,3 +101,21 @@ test('the career record keeps only perks and mandates the game has', () => {
     delete globalThis.localStorage;
   }
 });
+
+test('a run whose own numbers are not real numbers reads as no run (0.13.0.1)', () => {
+  const run = newRun(TIERS.tier1, 7);
+  const good = { v: 1, run, live: null, sizeIndex: 1, savedAt: 1 };
+  assert.deepEqual(tidySave(copy(good)), good);
+  for (const [k, v] of [['day', null], ['day', '<b>2</b>'], ['day', 1.5], ['balance', 'lots'], ['balance', null], ['highEod', '1e999'], ['floor', {}], ['daysCounted', 'x'], ['history', null], ['history', [null]], ['history', [{ pnl: 'x', balance: 1 }]], ['seed', 'x'], ['funded', 'yes'], ['funded', { week: 'x', paid: 0 }]]) {
+    const bent = copy(good);
+    bent.run[k] = v;
+    assert.equal(tidySave(bent), null, `${k} = ${JSON.stringify(v)}`);
+  }
+  // a day in progress with a number that is not one restarts from its open; the run stays
+  const day = { ...newDay(run, TIERS.tier1), tick: 3 };
+  const live = { v: 1, run, live: { day: { ...day, realized: 'x' }, elapsed: 1000, revealed: [] }, sizeIndex: 'big', savedAt: 1 };
+  const out = tidySave(copy(live));
+  assert.equal(out.live, null);
+  assert.equal('sizeIndex' in out, false);
+  assert.deepEqual(out.run, run);
+});
