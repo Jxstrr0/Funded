@@ -1,5 +1,5 @@
 // Guided first day. A small step machine driven by events from main.js.
-// `api` (from main): hold(bool), allow(array|null), seekCandle(n), seekBellWindow(), coach(target, html, onNext), hideCoach()
+// `api` (from main): hold(bool), allow(array|null), seekCandle(n), seekBellWindow(), coach(target, html, onNext, keepClear), hideCoach()
 import { TUTORIAL } from './config.js';
 
 export function createTutorial(api) {
@@ -23,7 +23,7 @@ export function createTutorial(api) {
     },
     buy() {
       api.allow(['buy']);
-      api.coach('buy', 'Tap <b>BUY</b> to go long. The size selector sets how much of your buying power each tap uses.');
+      api.coach('buy', 'Tap <b>BUY</b> to go long. The size selector sets how much of your buying power each tap uses.', null, ['sizes']);
     },
     pnl() {
       api.hideCoach();
@@ -38,7 +38,7 @@ export function createTutorial(api) {
     },
     flatten() {
       api.allow(['flat']);
-      api.coach('flat', 'Tap <b>FLATTEN</b> to close the position and bank the P&amp;L.');
+      api.coach('flat', 'Tap <b>FLATTEN</b> to close the position and bank the P&amp;L.', null, ['pos', 'sizes']);
     },
     newsIntro() {
       api.hold(true);

@@ -1307,7 +1307,7 @@ function startTutorial() {
     allow: (list) => { S.allow = list; },
     seekCandle: (c) => seekTo(c * SESSION.ticksPerCandle * TICK_MS),
     seekBellWindow: () => seekTo(DAY_MS - SESSION.bellWarningSeconds * 1000 - 400),
-    coach: (target, html, onNext) => ui.showCoach(target, html, onNext),
+    coach: (target, html, onNext, keepClear) => ui.showCoach(target, html, onNext, keepClear),
     hideCoach: () => ui.hideCoach(),
   });
   useRules(TIER1); // after S.run and S.tutorial, so the last career's props and rain don't carry over

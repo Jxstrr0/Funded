@@ -333,10 +333,16 @@ export function flashDenied(text, ms = 900) {
 let coachNextFn = null;
 let coachTarget = null;
 
-/** Point at `target` (an element or element name) with a bubble. `onNext` shows a Next button. */
-export function showCoach(target, html, onNext = null) {
+/** An element or element name, as the tutorial passes them. */
+const elOf = (x) => (typeof x === 'string' ? el[x] : x);
+
+/**
+ * Point at `target` (an element or element name) with a bubble. `onNext` shows a Next button.
+ * `keepClear` lists more elements the bubble must not cover (the size buttons beside BUY, say).
+ */
+export function showCoach(target, html, onNext = null, keepClear = []) {
   hideCoach();
-  const t = typeof target === 'string' ? el[target] : target;
+  const t = elOf(target);
   coachTarget = t;
   t?.classList.add('coach-focus');
   el.coachText.innerHTML = html;
@@ -346,10 +352,17 @@ export function showCoach(target, html, onNext = null) {
   // Place the bubble above or below the target, inside the frame.
   const fr = el.frame.getBoundingClientRect();
   const tr = t ? t.getBoundingClientRect() : fr;
+  // The bubble goes above or below the target and everything it must keep clear of, taken together.
+  let { top: aTop, bottom: aBottom } = tr;
+  for (const k of keepClear.map(elOf).filter(Boolean)) {
+    const r = k.getBoundingClientRect();
+    aTop = Math.min(aTop, r.top);
+    aBottom = Math.max(aBottom, r.bottom);
+  }
   const ch = el.coach.offsetHeight;
   const gap = fr.width * 0.03;
-  const below = tr.bottom + gap + ch < fr.bottom - gap;
-  const top = below ? tr.bottom + gap - fr.top : Math.max(gap, tr.top - gap - ch - fr.top);
+  const below = aBottom + gap + ch < fr.bottom - gap;
+  const top = below ? aBottom + gap - fr.top : Math.max(gap, aTop - gap - ch - fr.top);
   el.coach.style.top = `${(top / fr.height) * 100}%`;
 }
 
