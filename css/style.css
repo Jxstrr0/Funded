@@ -785,6 +785,7 @@ input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppe
 .mfbody { padding: 0 4cqw 3cqw; border-top: 1px solid rgba(250, 249, 245, 0.08); }
 .mfbody .cta-row { margin-top: 3cqw; }
 .mfbody .fine { text-align: left; }
+.mfbody .fine a { color: var(--lilac); display: inline-block; padding: 12px 6px; margin: -12px -2px; } /* Play counts: the Privacy link, with a finger-sized target */
 .mrow:focus-visible, .mfold summary:focus-visible { outline: 2px solid var(--lilac); outline-offset: -2px; }
 @media (prefers-reduced-motion: reduce) { .mrow::after, .mfold summary::after { transition: none; } }
 
