@@ -56,6 +56,7 @@ js/audio.js       sound: ElevenLabs files in assets/audio/, synth fallback
 js/fx.js          juice: flashes, P&L pops, haptics, backdrop crossfades
 js/save.js        localStorage save and resume
 js/meta.js        Reputation, perk shop, tutorial flag
+js/analytics.js   anonymous play counts (cookieless PostHog notes; off on itch, off the live address, and in Settings)
 js/edges.js       edge drafts, mandates, Rep multiplier (pure)
 js/tutorial.js    guided training day
 js/main.js        boot, intro, game loop and state machine

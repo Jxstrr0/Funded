@@ -17,6 +17,7 @@ import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.j
 import { makeCode, readCode } from './savecode.js';
 import { Cloud, showCloudCode } from './cloud.js';
 import { makeSupporter, SIGN_IN_URL } from './supporter.js';
+import { makeAnalytics } from './analytics.js';
 
 // Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
 function keepMeta(m) { saveMeta(m); syncStamp(m); cloud.soon(); }
@@ -58,6 +59,11 @@ const SPEED = Math.max(1, Math.min(60, Number(new URLSearchParams(location.searc
 // Longlight Supporter: a yes from the studio's account service (kept on this phone) shows
 // the thank-you looks: a badge on the title and the studio mug and plaque on the desk.
 const supporter = makeSupporter('funded.supporter');
+// Anonymous play counts (js/analytics.js): cookieless notes to PostHog, only from
+// funded.longlight.games, never on itch, off once the player switches them off.
+const an = makeAnalytics(VERSION);
+/** Never played here: no eval saved, no training day, no career finished. */
+const firstVisit = () => !loadRun() && !loadRun(DAILY_KEY) && !meta.tutorialDone && !meta.runs;
 
 const S = {
   phase: 'boot',      // boot | title | intro | dayopen | running | paused | over
@@ -738,6 +744,7 @@ function closingBell() {
 
   S.day.type = S.market.type || null;
   const { run, outcome, result, week } = closeDay(S.run, S.day, RULES);
+  an.track('day_closed', { tier: S.run.tier, day: result.day, green: result.pnl > 0, outcome, daily: !!S.run.daily, funded: !!S.run.funded });
   const earned = earn({ kind: 'day', type: result.type, pnl: result.pnl });
   if (S.run.daily) { clearRun(DAILY_KEY); return dailyOver({ pnl: result.pnl }, earned); }
   bumpStats((st) => recordDay(st, S.run.tier, result.pnl));
@@ -812,6 +819,7 @@ function fire(rule) {
   fx.setBackdrop(STUDIO.firedBackdrop, { tod: false, props: false }); // the edges go in the box
   const t = RULE_TEXT[rule];
   const snap = snapshot(S.run, S.day, mark(), RULES);
+  an.track('fired', { tier: S.run.tier, day: S.run.day, rule, daily: !!S.run.daily, funded: !!S.run.funded });
   if (S.run.daily) return dailyOver({ pnl: snap.equity - S.day.startBalance, fired: true, rule });
   const rep = award('fired');
   const f = S.run.funded;
@@ -1112,8 +1120,8 @@ function dailyCard(ch, note = '') {
     <button class="cta ghost small" data-action="back">Back</button>
     <div class="fine">No perks or mandates. A new challenge every day at midnight.</div>
   `, {
-    go: () => intro(() => startDaily(ch, false)),
-    practice: () => intro(() => startDaily(ch, true)),
+    go: () => { an.track('game_started', { how: 'daily', first: firstVisit() }); intro(() => startDaily(ch, false)); },
+    practice: () => { an.track('game_started', { how: 'daily_practice', first: firstVisit() }); intro(() => startDaily(ch, true)); },
     share: () => shareDaily(ch.key, (msg) => dailyCard(ch, msg)),
     back: title,
   });
@@ -1394,6 +1402,16 @@ function savesBlock() {
     ${row('svCloud', 'Cloud backup', c.on ? cloud.status() : 'Off · keeps a free copy online', !ok)}</div>`;
 }
 
+/** Settings, Help and about: the Play counts switch (js/analytics.js). On by default; hidden on itch. */
+function playCountsBlock() {
+  if (an.itch()) return '';
+  const on = an.pref() !== 'off';
+  const b = (k, name, sel) => `<button class="cta ${sel ? '' : 'ghost'} small" role="radio" aria-checked="${sel}" data-action="an_${k}">${name}</button>`;
+  return `<div class="eyebrow" style="margin-top:3cqw">Play counts</div>
+      <div class="cta-row" role="radiogroup" aria-label="Play counts">${b('on', 'On', on)}${b('off', 'Off', !on)}</div>
+      <p class="fine">Counts which parts of the game get played, so the next update fixes the right thing. No cookies, nothing that says who you are, and never your save, your codes or anything you type. <a href="https://longlight.games/privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
+}
+
 function settingsCard(back) {
   pauseUp = false;
   const mode = audioMode();
@@ -1409,7 +1427,7 @@ function settingsCard(back) {
     ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">On a phone, tap BUY, SELL and FLATTEN on the desk monitor; the pause button is in the corner of the top screen.</p>
       <p class="fine">Keyboard: B buy · S sell · F flatten · 1–3 size · P or Space pause · M sound.</p>`)}
     ${fold('help', 'Help and about', 'guides, the studio', `<button class="cta ghost" data-action="guides">Guides</button>
-      <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>`)}
+      <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>${playCountsBlock()}`)}
     ${SUPPORT}
     <div class="ver">Funded v${ui.esc(VERSION)} · © 2026 Kelbo / Longlight Interactive</div>
     <button class="cta ghost" data-action="back">Done</button>
@@ -1419,6 +1437,8 @@ function settingsCard(back) {
     svCode: () => savesCard(() => settingsCard(back), '', 'code'),
     svCloud: () => savesCard(() => settingsCard(back), '', 'cloud'),
     guides: () => guidesCard(() => settingsCard(back), { midDay: S.phase === 'paused' }),
+    an_on: () => { an.set(true); openFold = 'help'; settingsCard(back); },
+    an_off: () => { an.set(false); openFold = 'help'; settingsCard(back); },
     ...Object.fromEntries(AUDIO_CHOICES.map(([k]) => [`snd_${k}`, () => { setAudioMode(k); openFold = 'sound'; settingsCard(back); }])),
   });
 }
@@ -1629,9 +1649,12 @@ function title() {
     <div class="ver">A Longlight Interactive game · v${ui.esc(VERSION)} · <a href="${ui.esc(STUDIO.hubUrl)}">More games</a></div>
   `, {
     settings: () => settingsCard(title),
-    start: () => (fresh ? intro(startTutorial) : newCareer()),
-    cont: () => intro(() => resumeSaved(saved)),
-    daily: () => (early ? dailyEarlyCard() : dsaved ? intro(() => resumeSaved(dsaved)) : dailyCard(ch)),
+    start: () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); },
+    cont: () => { an.track('game_started', { how: 'continue', first: false }); intro(() => resumeSaved(saved)); },
+    daily: () => {
+      if (dsaved) an.track('game_started', { how: 'daily_continue', first: false });
+      return early ? dailyEarlyCard() : dsaved ? intro(() => resumeSaved(dsaved)) : dailyCard(ch);
+    },
     shop: () => shop(title),
     stats: () => statsCard(title),
     guides: () => guidesCard(title),
@@ -1702,6 +1725,7 @@ function cssIntro(next) {
 }
 
 async function boot() {
+  an.start(() => S.phase); // $pageview, $pageleave and taps on Support Longlight
   ui.initUI({
     onBuy: () => trade(1),
     onSell: () => trade(-1),
@@ -1737,6 +1761,7 @@ async function boot() {
   if (!desk.getAttribute('src')) desk.src = desk.dataset.src;
   requestAnimationFrame(frame);
   title();
+  an.track('game_ready', { load_s: Math.round(performance.now() / 100) / 10 }); // the title is up, and how long the load took
   // A Supporter answer that changes redraws the desk, and the title if it is showing.
   supporter.on(() => {
     syncProps();
