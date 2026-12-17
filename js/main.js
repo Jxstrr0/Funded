@@ -19,6 +19,9 @@ import { Cloud, showCloudCode } from './cloud.js';
 import { makeSupporter, SIGN_IN_URL } from './supporter.js';
 import { makeAnalytics } from './analytics.js';
 
+// Made in Canada (Kelbo, 17 Dec 2026): the same maple leaf as longlight.games, in the line's own colour.
+const LEAF = '<svg class="ll-leaf" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m11.46 24 0.27-5.14a0.57 0.57 0 0 0-0.66-0.58l-5.12 0.9 0.69-1.91a0.39 0.39 0 0 0-0.12-0.43l-5.6-4.54 1.26-0.59a0.39 0.39 0 0 0 0.2-0.47l-1.11-3.41 3.23 0.68a0.39 0.39 0 0 0 0.43-0.23l0.63-1.47 2.52 2.7a0.39 0.39 0 0 0 0.66-0.34l-1.21-6.27 1.95 1.13a0.39 0.39 0 0 0 0.54-0.16l1.98-3.88 1.98 3.88a0.39 0.39 0 0 0 0.54 0.16l1.95-1.13-1.21 6.27a0.39 0.39 0 0 0 0.66 0.34l2.52-2.7 0.63 1.47a0.39 0.39 0 0 0 0.43 0.23l3.23-0.68-1.11 3.41a0.39 0.39 0 0 0 0.2 0.47l1.26 0.59-5.6 4.54a0.39 0.39 0 0 0-0.12 0.43l0.69 1.91-5.12-0.9a0.57 0.57 0 0 0-0.66 0.58l0.27 5.14z"/></svg>';
+
 // Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
 function keepMeta(m) { saveMeta(m); syncStamp(m); cloud.soon(); }
 
@@ -1646,7 +1649,7 @@ function title() {
       ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>'
       : `<a class="hub ll-signin" href="${ui.esc(SIGN_IN_URL)}" target="_blank" rel="noopener">Longlight Supporter? Sign in</a>`}
     <div class="fine ll-thanks">Thanks to everyone who supports Longlight.</div>
-    <div class="ver">A Longlight Interactive game · v${ui.esc(VERSION)} · <a href="${ui.esc(STUDIO.hubUrl)}">More games</a></div>
+    <div class="ver">A Longlight Interactive game, made in Canada${LEAF}<br>v${ui.esc(VERSION)} · <a href="${ui.esc(STUDIO.hubUrl)}">More games</a></div>
   `, {
     settings: () => settingsCard(title),
     start: () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); },

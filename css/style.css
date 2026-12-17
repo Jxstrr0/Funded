@@ -804,3 +804,4 @@ input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppe
 .fine.keys { display: none; }
 @media (hover: hover) and (pointer: fine) { .fine.keys { display: block; } }
 .ver a { color: inherit; }
+.ver .ll-leaf { width: 1.05em; height: 1.05em; fill: currentColor; vertical-align: -0.16em; margin-left: 0.3em; }
