@@ -56,7 +56,8 @@ export class Chart {
     const labelW = Math.max(fs * 3.6, ctx.measureText(sample).width + 7);
     const plotL = 1;
     const plotR = w - labelW;
-    const plotT = 2;
+    // Keep the strip the news line sits on clear, so it never covers the price.
+    const plotT = Math.round(w * 0.065);
     const plotB = h - axisH;
     const slots = SESSION.candles;
     const slotW = (plotR - plotL) / slots;
