@@ -134,8 +134,10 @@ export function setFrameMode(...classes) {
   el.frame.classList.add(...classes);
 }
 
-export function shake() {
+/** Shake both monitors; `force` 1 is a nudge, 2 and up a jolt. */
+export function shake(force = 1) {
   for (const s of el.screens) {
+    s.style.setProperty('--shake', force.toFixed(2));
     s.classList.remove('shake');
     void s.offsetWidth;
     s.classList.add('shake');
@@ -164,6 +166,16 @@ export function showNews(ev, { early = 0 } = {}) {
   clearTimeout(newsTimer);
   newsTimer = setTimeout(() => { el.news.hidden = true; }, 5000);
   announce(`${early ? `Newswire, in ${early} seconds` : 'News'}, ${ev.dir > 0 ? 'up' : 'down'}: ${ev.headline}`);
+}
+/** Count down to a marked headline in the news slot (null clears it). A notice already there stays. */
+export function setNewsIn(seconds) {
+  const mine = el.news.classList.contains('soon');
+  if (seconds == null) { if (mine) { el.news.classList.remove('soon'); el.news.hidden = true; } return; }
+  if (!el.news.hidden && !mine) return;
+  clearTimeout(newsTimer);
+  el.news.hidden = false;
+  el.news.className = 'news-banner soon';
+  el.news.textContent = `◆ NEWS IN ${seconds}`;
 }
 /** Neutral notice in the news slot (e.g. Mulligan used). */
 export function showNotice(text) {
@@ -200,7 +212,7 @@ export function renderOptions(o) {
     (o.earnings ? `<span class="earn">${esc(o.earnings)}</span>` : '');
 }
 
-export function hideNews() { clearTimeout(newsTimer); el.news.hidden = true; }
+export function hideNews() { clearTimeout(newsTimer); el.news.hidden = true; el.news.classList.remove('soon'); }
 
 export function setBell(secondsLeft, holding, word = 'FLATTEN') {
   if (secondsLeft == null) {

@@ -197,12 +197,13 @@ On run start: show `wide.png`, zoom toward the monitors (CSS transform scale, ab
 
 The first run ever is a scripted, easier tutorial day:
 
-1. Highlight the chart: "This is your ticker."
-2. Highlight the BUY button, then wait for the player to buy.
-3. Point at open P&L and the rule meters.
-4. Prompt a FLATTEN.
-5. Point at the news marker on the clock, then trigger the scripted news shock and show how it moves price.
-6. Final 20 seconds: "Be flat by the bell or you're fired."
+(Rewritten in 0.15.0.0, so the player does the core move instead of watching it.)
+
+1. The chart: one stock's price, guess which way it goes next.
+2. BUY a climb, then FLATTEN to bank it.
+3. The three rule meters: two get you fired, one passes you.
+4. The day jumps to just before a news marker. Bad news lands: SELL, and ride the slide.
+5. Final 20 seconds, still holding: FLATTEN before the bell or you're fired.
 
 The tutorial day uses a fixed seed and a gentle trend. A completion flag saves to localStorage, with a "Replay tutorial" option in settings.
 

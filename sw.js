@@ -16,6 +16,7 @@
 
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const CACHE = `funded-${VERSION}`;
+const SOUNDS = 'funded-sounds'; // sound files, kept from one release to the next: a changed sound needs a new file name
 const CODE_TIMEOUT_MS = 4000; // a weak signal falls back to the saved copy after this
 
 const CORE = [
@@ -60,13 +61,18 @@ const CORE = [
   'assets/audio/ambience.mp3', 'assets/audio/day-music.mp3', 'assets/audio/rain.mp3',
 ];
 
+const isSound = (url) => url.pathname.endsWith('.mp3');
+const cacheFor = (url) => caches.open(isSound(url) ? SOUNDS : CACHE);
+
 /** Save each URL that isn't saved yet. A missing file is skipped, never fatal. */
 async function store(urls) {
-  const cache = await caches.open(CACHE);
   await Promise.allSettled(urls.map(async (u) => {
     const url = new URL(u, self.registration.scope);
-    if (url.origin !== self.location.origin || await cache.match(url)) return;
-    const res = await fetch(url);
+    if (url.origin !== self.location.origin) return;
+    const cache = await cacheFor(url);
+    if (await cache.match(url)) return;
+    // A sound an older release saved is moved over, not downloaded again.
+    const res = (isSound(url) && await caches.match(url)) || await fetch(url);
     if (res.ok && res.status === 200) await cache.put(url, res);
   }));
 }
@@ -77,7 +83,10 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('funded-') && k !== CACHE) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('funded-') && k !== CACHE && k !== SOUNDS) await caches.delete(k);
+    const keep = CORE.map((u) => new URL(u, self.registration.scope).href);
+    const sounds = await caches.open(SOUNDS);
+    for (const r of await sounds.keys()) if (!keep.includes(r.url)) await sounds.delete(r); // sounds the game dropped
     await self.clients.claim(); // the open page uses it straight away (code still comes from the network first)
   })());
 });
@@ -120,7 +129,7 @@ async function codeFirst(req, url) {
 
 /** Art, sound, fonts: the saved copy first, else fetch and save it. */
 async function savedFirst(req, url) {
-  const cache = await caches.open(CACHE);
+  const cache = await cacheFor(url);
   const hit = await cache.match(url, { ignoreSearch: true });
   if (hit) return hit;
   const res = await fetch(req);

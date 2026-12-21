@@ -460,7 +460,8 @@ export const REPUTATION = {
   passBonus: 50,
 };
 
-// Guided first day: fixed seed, gentle trend, one scripted news shock.
+// Guided first day: fixed seed, gentle trend, one scripted news shock late in the
+// day, so the player's second trade runs into the closing bell.
 export const TUTORIAL = {
   seed: 20261112,
   script: {
@@ -468,13 +469,33 @@ export const TUTORIAL = {
     open: 48.2,
     regime: 'trend-up',
     volScale: 0.55,
-    news: [{ candle: 30, dir: 1, headline: 'Beats earnings, raises guidance', jumpShare: 0.9 }],
+    news: [{ candle: 66, dir: -1, headline: 'Misses revenue, cuts outlook', jumpShare: 0.9, followShare: 1.2 }],
   },
   startCandle: 6,          // chart is pre-filled to 10:00 when the lesson starts
+  newsCandle: 63,          // the lesson jumps here to wait for the headline (about 7 s before it)
+  rideMs: 3000,            // how long the first trade runs before "get out"
+  bankedMs: 900,           // a beat to see the money land
+  slideMs: 4500,           // ...and the second, as the bad news slides
+  doneMs: 900,             // from the last FLATTEN to the closing bell
+};
+
+// Feel: how hard the big moments land (js/fx.js, js/audio.js). Never changes the trading.
+export const FEEL = {
+  newsCountSeconds: 3,     // the clock counts down to a marked headline from here
+  newsShake: [1, 2.4],     // screen shake on a headline: with no position, and at MAX
+  heartFrom: 0.8,          // a rule meter this full starts the heartbeat...
+  heartMs: [950, 380],     // ...beating this often, down to this often at 100%
+  closeQuiet: 0.03,        // a close smaller than this share of the daily limit gets no extra sound
+  closeBig: 0.4,           // ...and one this big also flashes the monitors
+  bellHoldMs: 800,         // the closing bell rings out before the results card
+  firedHoldMs: 1100,       // the broken rule shows on the desk before "You're fired."
+  duck: 0.3,               // music and room noise drop to this share under a headline or the bell
 };
 
 // Audio. Volumes are 0..1. Files live in assets/audio/ (generated with ElevenLabs).
 // If a file fails to load, the built-in synth version plays instead.
+// Phones keep these files from one release to the next (sw.js), so a changed
+// sound needs a new file name, or players keep hearing the old one.
 export const AUDIO = {
   master: 0.9,
   sfx: 0.8,

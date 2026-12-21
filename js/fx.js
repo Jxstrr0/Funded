@@ -25,12 +25,12 @@ export function fillFlash(dir) {
 }
 
 /** Realized P&L ("▲ +$240") floating up from the position line. Sign and arrow, never colour alone. */
-export function pnlPop(value) {
+export function pnlPop(value, big = false) {
   const r = Math.round(value);
   if (!r || reducedMotion()) return;
   const pos = $('pos');
   const n = document.createElement('div');
-  n.className = 'pnl-pop ' + (r > 0 ? 'up' : 'down');
+  n.className = 'pnl-pop ' + (r > 0 ? 'up' : 'down') + (big ? ' big' : '');
   const a = Math.abs(r).toLocaleString('en-US');
   n.textContent = r > 0 ? `▲ +$${a}` : `▼ ${MINUS}$${a}`;
   n.style.top = `${pos.offsetTop}px`;

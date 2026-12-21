@@ -442,11 +442,11 @@ button:focus-visible { outline: 0.5cqw solid var(--flag); outline-offset: 0.3cqw
 .act.pressed { transform: scale(0.95); filter: brightness(1.25); }
 .act:disabled { opacity: 0.35; }
 
-.screen.shake { animation: shake 180ms linear; }
+.screen.shake { animation: shake calc(120ms + 80ms * var(--shake, 1)) linear; } /* --shake: how hard (ui.shake) */
 @keyframes shake {
-  25% { transform: translate(0.6cqw, -0.3cqw); }
-  50% { transform: translate(-0.6cqw, 0.3cqw); }
-  75% { transform: translate(0.3cqw, 0.2cqw); }
+  20% { transform: translate(calc(0.6cqw * var(--shake, 1)), calc(-0.3cqw * var(--shake, 1))); }
+  45% { transform: translate(calc(-0.6cqw * var(--shake, 1)), calc(0.3cqw * var(--shake, 1))); }
+  70% { transform: translate(calc(0.3cqw * var(--shake, 1)), calc(0.2cqw * var(--shake, 1))); }
 }
 
 /* Level 2 order book strip (perk) */
@@ -855,3 +855,12 @@ input.savecode { font-size: 3.8cqw; letter-spacing: 0.04em; text-transform: uppe
 /* The keyboard line in Settings shows only with a mouse. */
 .fine.keys { display: none; }
 @media (hover: hover) and (pointer: fine) { .fine.keys { display: block; } }
+
+/* ---------- Play feel and lessons (0.15) ---------- */
+/* Counting down to a marked headline */
+.news-banner.soon { color: var(--flag); animation: none; }
+/* A close worth a big share of the daily limit */
+.pnl-pop.big { font-size: 7cqw; }
+/* The one thing to learn on a card: why you were fired, the first day's plan */
+.card .lesson { padding: 2.4cqw 3cqw; border-left: 0.8cqw solid var(--form); background: rgba(35, 71, 160, 0.08); font-size: 3.6cqw; }
+.card:has(.fired) .lesson { border-left-color: var(--ink); background: rgba(255, 255, 255, 0.5); }
