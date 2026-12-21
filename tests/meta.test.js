@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { reputationFor, buyPerk, defaultMeta, canBuy } from '../js/meta.js';
 import { newRun, newDay, effectiveRules, applyMulligan, closeDay, snapshot } from '../js/rules.js';
 import { generateDay, bookAt } from '../js/engine.js';
-import { TUTORIAL } from '../js/config.js';
+import { TUTORIAL, SESSION } from '../js/config.js';
+import { createTutorial } from '../js/tutorial.js';
 
 test('reputation: days survived, best green day, pass bonus', () => {
   const h = [{ pnl: 400 }, { pnl: -200 }, { pnl: 820 }];
@@ -42,8 +43,39 @@ test('tutorial day is scripted and gentle', () => {
   const d = generateDay({ seed: TUTORIAL.seed, script: TUTORIAL.script });
   assert.equal(d.ticker, 'NOVA');
   assert.equal(d.news.length, 1);
-  assert.equal(d.news[0].candle, 30);
+  assert.ok(d.news[0].candle > TUTORIAL.newsCandle);
   assert.ok(d.ticks.at(-1) > d.open * 0.99);
+});
+
+test('tutorial: both trades the lesson asks for make money', () => {
+  const d = generateDay({ seed: TUTORIAL.seed, script: TUTORIAL.script });
+  const tickMs = SESSION.realSeconds * 1000 / d.ticks.length;
+  const after = (tick, ms) => d.ticks[tick + Math.round(ms / tickMs)];
+  const buy = TUTORIAL.startCandle * SESSION.ticksPerCandle;
+  assert.ok(after(buy, TUTORIAL.rideMs) > d.ticks[buy], 'the climb');
+  const news = d.news[0].tick;
+  // From "get out" until 6 s before the bell, for a slow reader.
+  for (let i = news + Math.round(TUTORIAL.slideMs / tickMs); i < d.ticks.length - 6000 / tickMs; i++) assert.ok(d.ticks[i] < d.ticks[news], `the slide, tick ${i}`);
+  // The slide has to end inside the day, before the bell window is over.
+  assert.ok(news * tickMs + TUTORIAL.slideMs < (SESSION.realSeconds - SESSION.bellWarningSeconds) * 1000);
+});
+
+test('tutorial: walks buy, flatten, sell, flatten, and ignores other taps', () => {
+  const seen = [];
+  let next = null;
+  let timer = null;
+  const api = {
+    hold() {}, allow: (l) => seen.push(l.join()), seekCandle() {}, seekBellWindow() {}, hideCoach() {},
+    after: (ms, fn) => { timer = fn; }, coach: (t, h, fn) => { next = fn; }, finish: () => seen.push('end'),
+  };
+  const t = createTutorial(api);
+  const tick = () => { const f = timer; timer = null; f(); };
+  t.start(); next();
+  t.onTrade('sell'); t.onTrade('buy'); tick();
+  t.onTrade('flat'); tick(); next();
+  t.onNews(); t.onTrade('sell'); tick();
+  t.onTrade('flat'); tick();
+  assert.deepEqual(seen.filter(Boolean), ['buy', 'flat', 'sell', 'flat', 'end']);
 });
 
 test('order book stays in range and is deterministic', () => {

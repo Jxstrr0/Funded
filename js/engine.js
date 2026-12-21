@@ -131,7 +131,7 @@ export function generateDay({ seed, dayStartBalance = TIER1.startBalance, sessio
     news = script.news.map((e) => {
       const followTicks = tpc * n.followCandlesMin;
       const jump = e.dir * cap * (e.jumpShare ?? 0.8);
-      return { candle: e.candle, tick: e.candle * tpc, dir: e.dir, headline: e.headline, jump, followTicks, followTotal: jump * 0.5 };
+      return { candle: e.candle, tick: e.candle * tpc, dir: e.dir, headline: e.headline, jump, followTicks, followTotal: jump * (e.followShare ?? 0.5) };
     });
   }
   // Options tier: one release is the day's earnings, and jumps are a share of

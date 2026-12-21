@@ -69,6 +69,29 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
   return out;
 }
 
+/**
+ * One line for the "You're fired" card on what went wrong and what would have
+ * helped, from the day as it stood when the rule broke. `price` is the mark the
+ * position was held at; `news` the day's headlines.
+ */
+export function firedLesson(rule, day, price, rules, { news = [], ticksPerCandle = 24 } = {}) {
+  if (rule === 'flatAtBell') return `Win or lose, tap ${rules.option ? 'CLOSE' : 'FLATTEN'} before the bell countdown runs out.`;
+  const lost = -openPnl(day, price);
+  if (!day.qty || lost <= 0) return 'Several small losses add up. After two bad trades, sit out until the next headline.';
+  const usd = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
+  // A headline in the last few candles that hit a position already open.
+  const dir = day.right ? (day.right === 'C' ? 1 : -1) : Math.sign(day.qty);
+  const opened = (day.fills || []).at(-1)?.tick ?? 0;
+  const hit = news.some((n) => n.dir === -dir && n.tick > opened && n.tick <= day.tick && day.tick - n.tick <= 5 * ticksPerCandle);
+  const lead = hit ? 'The news went against you. ' : '';
+  // The same loss at the tier's smallest size.
+  const s = rules.sizes[0];
+  const unit = s.contracts ?? Math.floor((s.share * (rules.option ? rules.option.premiumBudget : day.buyingPower)) / (day.avg * (day.mult ?? 1)));
+  const times = Math.abs(day.qty) / Math.max(1, unit);
+  if (times >= 1.5) return `${lead}You held ${Math.round(times)}x the smallest size. At ${s.label}${s.contracts ? ' contract' : ''}, the trade that got you would have cost ${usd(lost / times)}, not ${usd(lost)}.`;
+  return `${lead}The trade that got you was down ${usd(lost)}. Getting out sooner costs less than waiting for it to come back.`;
+}
+
 export function newRun(rules = TIER1, seed = (Math.random() * 2 ** 32) >>> 0, perks = [], career = {}) {
   const mull = PERKS.find((p) => p.id === 'mulligan');
   const dd = (career.edges || []).includes('ironStomach') ? Math.round(rules.trailingDrawdown * (1 + edgeById('ironStomach').drawdownBoost)) : rules.trailingDrawdown;
