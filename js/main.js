@@ -1,8 +1,8 @@
 // Boot, intro, and the game state machine.
-import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS } from './config.js';
+import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, FEEL } from './config.js';
 import * as fx from './fx.js';
 import { generateDay, candlesUpTo, hashSeed, bookAt, haltAt } from './engine.js';
-import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, effectiveRules, applyMulligan, openPnl, fundedRules, startFunded } from './rules.js';
+import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, fundedRules, startFunded } from './rules.js';
 import { edgeById, mandateById, careerOf, openDraft, draftOffer, rerollDraft, rerollsAllowed, takeEdge, headStart, repMultiplier, unlockedOf } from './edges.js';
 import { quoteAt, bs } from './options.js';
 import { loadMeta, saveMeta, reputationFor, buyPerk, canBuy, recordDay, recordEdge, recordEval, recordCareer, favouriteEdge, recordPayout, recordDaily, achievementsFor, grantAchievements } from './meta.js';
@@ -10,7 +10,7 @@ import { dateKey, challengeFor, dailyOpen, streak, dailyRep, trimPlayed, shareTe
 import { createTutorial } from './tutorial.js';
 import { Chart } from './chart.js';
 import * as ui from './ui.js';
-import { unlockAudio, sfx, setScene, setRain, audioMode, cycleAudioMode } from './audio.js';
+import { unlockAudio, sfx, duck, setScene, setRain, audioMode, cycleAudioMode } from './audio.js';
 import { loadRun, saveRun, clearRun, DAILY_KEY } from './save.js';
 import { initClicker, setDeskMouse } from './clicker.js';
 import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.js';
@@ -82,11 +82,16 @@ const S = {
   tutorial: null,     // tutorial controller while the guided day runs
   hold: false,        // tutorial: clock frozen
   allow: null,        // tutorial: allowed actions, null = all
+  later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
   tgtMet: false,      // target meter already full (for the one-time pop)
   tape: [],           // Rewind edge: recent day snapshots [{elapsed, day, revealed}]
   hinted: 0,          // Tape Reader: news markers already showing their direction
   warned: false,      // screen readers were told a rule meter passed 80%
+  meterUsed: 0,       // the fuller of the two rule meters (0..1), for the heartbeat
+  beatIn: 0,          // ms to the next heartbeat
+  newsIn: null,       // seconds showing on the headline countdown
+  holdCard: 0,        // ms the next results card waits, so the bell or the firing lands first
   halted: false,      // trading halted right now (halt days)
   review: false,      // end-of-day review: the chart labels each trade's P&L
 };
@@ -191,10 +196,11 @@ function render() {
   const m = mark();
   const snap = snapshot(S.run, S.day, m, RULES);
   ui.renderDesk(snap, S.day, S.sizeIndex, m);
-  const hot = S.phase === 'running' && !S.tutorial && Math.max(snap.lossUsed, snap.ddUsed) >= 0.8;
+  S.meterUsed = Math.max(snap.lossUsed, snap.ddUsed);
+  const hot = S.phase === 'running' && !S.tutorial && S.meterUsed >= FEEL.heartFrom;
   fx.danger(hot);
-  if (hot && !S.warned) ui.announce(`Warning: ${snap.lossUsed >= snap.ddUsed ? 'daily loss limit' : 'drawdown'} ${Math.round(Math.max(snap.lossUsed, snap.ddUsed) * 100)}% used`, true);
-  if (S.phase === 'running') S.warned = hot || (S.warned && Math.max(snap.lossUsed, snap.ddUsed) >= 0.75); // slack, so hovering at 80% warns once
+  if (hot && !S.warned) ui.announce(`Warning: ${snap.lossUsed >= snap.ddUsed ? 'daily loss limit' : 'drawdown'} ${Math.round(S.meterUsed * 100)}% used`, true);
+  if (S.phase === 'running') S.warned = hot || (S.warned && S.meterUsed >= 0.75); // slack, so hovering at 80% warns once
   if (snap.targetProgress >= 1 && !S.tgtMet && S.phase === 'running' && !S.tutorial) { fx.targetHit(); sfx.rep(); }
   S.tgtMet = snap.targetProgress >= 1 || (S.tgtMet && snap.targetProgress >= 0.95); // slack, so hovering at 100% pops once
   if (RULES.option) {
@@ -307,9 +313,9 @@ function flatten() {
 function fill(delta, p, dir = 0) {
   const r = applyFill(S.day.qty, S.day.avg, delta, p, S.day.mult ?? 1);
   fx.fillFlash(dir);
-  if (Math.abs(r.qty) < Math.abs(S.day.qty) || Math.sign(r.qty) !== Math.sign(S.day.qty)) fx.pnlPop(r.realized);
-  // Kept for the chart markers and the end-of-day review (and the Daily share squares).
   const closed = Math.abs(r.qty) < Math.abs(S.day.qty) || Math.sign(r.qty) !== Math.sign(S.day.qty);
+  if (closed) closeFeel(r.realized);
+  // Kept for the chart markers and the end-of-day review (and the Daily share squares).
   (S.day.fills ||= []).push({ tick: Math.max(0, S.day.tick), price: price(), dir, pnl: closed ? r.realized : 0 });
   S.day.qty = r.qty;
   S.day.avg = r.avg;
@@ -319,6 +325,59 @@ function fill(delta, p, dir = 0) {
   S.dirty = true;
   persist(true);
   ui.announce(fillWords(r.realized));
+}
+
+/** Closing a trade: a win climbs, a loss drops, and the size of it sets how hard. */
+function closeFeel(realized) {
+  const k = Math.min(1, Math.abs(realized) / RULES.dailyLossLimit);
+  const big = k >= FEEL.closeBig;
+  fx.pnlPop(realized, big);
+  if (k < FEEL.closeQuiet) return;
+  realized > 0 ? sfx.win(k) : sfx.loss(k);
+  if (big) fx.screenFlash(realized > 0 ? 'pass' : 'fired');
+  fx.buzz(realized > 0 ? [12, 40, 12 + Math.round(40 * k)] : 30 + Math.round(90 * k));
+}
+
+/** A headline lands: harder with more on the line, and a different buzz for and against you. */
+function newsFeel(i) {
+  const held = S.day.qty ? openPnl(S.day, markAt(i)) - openPnl(S.day, markAt(i - 1)) : 0;
+  const k = Math.min(1, Math.abs(held) / (RULES.dailyLossLimit * ENGINE.news.shockCapShareOfDailyLimit));
+  const [lo, hi] = FEEL.newsShake;
+  ui.shake(lo + (hi - lo) * k);
+  duck();
+  sfx.news();
+  sfx.thump(k);
+  if (k > 0.1) fx.screenFlash(held > 0 ? 'pass' : 'fired');
+  fx.buzz(!held ? 25 : held > 0 ? [15, 30, 15, 30, 40] : 60 + Math.round(120 * k));
+}
+
+/** The seconds to the next marked headline, while it's close enough to count. Newswire has its own warning. */
+function countToNews() {
+  const ev = RULES.blindNews || has('newswire') ? null : scheduled().find((n) => n.tick * TICK_MS > S.elapsed);
+  const s = ev ? Math.ceil((ev.tick * TICK_MS - S.elapsed) * clockScale() / 1000) : Infinity;
+  const show = s <= FEEL.newsCountSeconds ? s : null;
+  if (show === S.newsIn) return;
+  S.newsIn = show;
+  ui.setNewsIn(show);
+  if (show) sfx.warn(false);
+}
+
+/** The heartbeat while a rule meter is nearly full: faster the closer it gets. */
+function heartbeat(dt) {
+  if (S.tutorial || S.day.locked || S.meterUsed < FEEL.heartFrom) { S.beatIn = 0; return; }
+  S.beatIn -= dt;
+  if (S.beatIn > 0) return;
+  const [slow, fast] = FEEL.heartMs;
+  S.beatIn = slow + (fast - slow) * (S.meterUsed - FEEL.heartFrom) / (1 - FEEL.heartFrom);
+  sfx.heart();
+  fx.buzz([12, 110, 10]);
+}
+
+/** Show a results card, after the bell or the firing has had its moment (S.holdCard). */
+function showResult(show) {
+  const wait = S.holdCard;
+  S.holdCard = 0;
+  wait ? setTimeout(show, wait) : show();
 }
 
 /** The fill as words for screen readers: the new position, and any realized P&L. */
@@ -339,9 +398,8 @@ function processTick(i) {
   if (ev && !S.revealed.has(i)) {
     S.revealed.add(i);
     ui.showNews(ev);
-    ui.shake();
-    sfx.news();
-    fx.buzz(25);
+    S.newsIn = null;
+    newsFeel(i);
     S.tutorial?.onNews();
   }
   const h = S.market.halts?.length ? haltAt(S.market, i) : null;
@@ -457,7 +515,13 @@ function frame(now) {
   for (let i = S.day.tick + 1; i <= target; i++) {
     if (!processTick(i)) return;
     S.dirty = true;
+    if (S.hold) break; // the lesson stops the clock on the headline itself
   }
+  if (S.later && S.elapsed >= S.later.at) { const { fn } = S.later; S.later = null; fn(); }
+  if (S.phase !== 'running') return; // training just ended
+  if (S.hold) { render(); return; }
+  countToNews();
+  heartbeat(dt);
   recordTape();
   if (tapeLead()) { // Tape Reader markers appear between ticks: redraw when one does
     const hinted = hintedCount();
@@ -509,6 +573,7 @@ function resume() {
   unlockAudio();
   S.phase = 'running';
   S.prevNow = null;
+  S.newsIn = null; // a reload cleared the banner: count from here
   ui.setPaused(false);
   ui.setTradingEnabled(!S.day.locked && !S.halted);
   setScene('day');
@@ -666,6 +731,7 @@ function openDay() {
       ? [['Payout', `${Math.round(FUNDED.split * 100)}% of a green week (${Math.round(FUNDED.bonusSplit * 100)}% from ${ui.money(RULES.startBalance + FUNDED.bonusAt)})`], ['Paid out so far', ui.money(r.funded.paid)]]
       : [['Target balance', ui.money(RULES.startBalance + RULES.profitTarget)], ['Trading days counted', `${r.daysCounted} of ${RULES.minTradingDays}`]];
   const first = r.day === 1 && !r.daily;
+  if (first && r.tier === 'tier1' && !meta.runs) return firstDayCard(eyebrow);
   const show = () => ui.showCard(`
     <div class="eyebrow">${ui.esc(eyebrow)}${rainDay(r) ? ' · Rain' : ''}</div>
     <h2>${ui.esc(S.market.ticker)} <span style="font-weight:500;color:rgba(250,249,245,.6)">opens $${S.market.open.toFixed(2)}</span></h2>
@@ -715,6 +781,23 @@ function dayTypeLine() {
   return `<p class="daytype"><b>${ui.esc(name)}.</b> ${ui.esc(text)}</p>`;
 }
 
+/** The very first real day: the goal, the ways out, and one plan. The full card comes from day 2. */
+function firstDayCard(eyebrow) {
+  ui.showCard(`
+    <div class="eyebrow">${ui.esc(eyebrow)}</div>
+    <h2>Your first real day</h2>
+    <p>Today's stock is <b>${ui.esc(S.market.ticker)}</b>. News lands at <b>${newsTimes()}</b>.</p>
+    ${dayTypeLine()}
+    ${ui.rows([
+    ['Make', `+${ui.money(RULES.profitTarget)} in ${RULES.evalDays} days`, 'up'],
+    ['Fired if you lose', `${ui.money(RULES.dailyLossLimit)} in a day`, 'down'],
+    ['Fired if you hold', 'past the 16:00 bell', 'down'],
+  ])}
+    <p class="lesson"><b>A first plan:</b> stay on ${ui.esc(RULES.sizes[0].label)}. Wait for a ◆, trade the way the news goes, and get out after a few seconds. Size up once it's working.</p>
+    <button class="cta" data-action="go">Open the market</button>
+  `, { go: beginDay });
+}
+
 function beginDay() {
   unlockAudio();
   ui.hideCard();
@@ -733,9 +816,11 @@ function closingBell() {
   S.phase = 'over';
   ui.setBell(null);
   ui.setTradingEnabled(false);
+  duck(1.8);
   sfx.bell();
   fx.screenFlash('bell');
   fx.danger(false);
+  S.holdCard = FEEL.bellHoldMs;
   setScene('menu');
   if (S.tutorial) return finishTutorial(S.day.qty !== 0);
   if (S.day.qty !== 0 && RULES.bellClerk) { // Bell Clerk: closed for you at the last price
@@ -796,7 +881,7 @@ const SUPPORT = `<a class="hub support" href="${ui.esc(STUDIO.supportUrl)}" targ
 /** A results card with a "Review the day" button that comes back to it. */
 function resultCard(html, actions, opts) {
   const show = () => ui.showCard(html, { ...actions, review: () => reviewDay(show) }, opts);
-  show();
+  showResult(show);
 }
 
 /** Hide the card and show the day's chart with every trade and its P&L marked. */
@@ -816,14 +901,18 @@ function fire(rule) {
   fx.screenFlash('fired');
   fx.buzz([60, 40, 140]);
   sfx.fired();
+  duck(1.8);
   setScene('menu');
+  S.holdCard = FEEL.firedHoldMs;
   render();
   fx.danger(false);
-  fx.setBackdrop(STUDIO.firedBackdrop, { tod: false, props: false }); // the edges go in the box
   const t = RULE_TEXT[rule];
+  ui.flashDenied(t.name.toUpperCase(), FEEL.firedHoldMs + 400); // the rule that broke, on the desk
+  fx.setBackdrop(STUDIO.firedBackdrop, { tod: false, props: false }); // the edges go in the box
   const snap = snapshot(S.run, S.day, mark(), RULES);
   an.track('fired', { tier: S.run.tier, day: S.run.day, rule, daily: !!S.run.daily, funded: !!S.run.funded });
   if (S.run.daily) return dailyOver({ pnl: snap.equity - S.day.startBalance, fired: true, rule });
+  const lesson = firedLesson(rule, S.day, mark(), RULES, { news: S.market.news, ticksPerCandle: SESSION.ticksPerCandle });
   const rep = award('fired');
   const f = S.run.funded;
   resultCard(`
@@ -831,6 +920,7 @@ function fire(rule) {
     <h1 class="fired stamp">You're fired.</h1>
     <div class="rule-name">${ui.esc(t.name)}</div>
     <p>${ui.esc(t.detail(RULES))}</p>
+    <p class="lesson">${ui.esc(lesson)}</p>
     ${careerNote()}
     ${ui.rows([
       ['Equity at the time', ui.money(snap.equity)],
@@ -1198,7 +1288,7 @@ function dailyOver(o, earnedDay = []) {
       back: title,
     });
   };
-  show();
+  showResult(show);
 }
 
 /** Share a scored Daily: the share sheet where there is one, else the clipboard. */
@@ -1318,6 +1408,8 @@ function startTutorial() {
     allow: (list) => { S.allow = list; },
     seekCandle: (c) => seekTo(c * SESSION.ticksPerCandle * TICK_MS),
     seekBellWindow: () => seekTo(DAY_MS - SESSION.bellWarningSeconds * 1000 - 400),
+    after: (ms, fn) => { S.later = { at: S.elapsed + ms, fn }; },
+    finish: closingBell,
     coach: (target, html, onNext, keepClear) => ui.showCoach(target, html, onNext, keepClear),
     hideCoach: () => ui.hideCoach(),
   });
@@ -1341,6 +1433,7 @@ function endTutorial() {
   S.tutorial = null;
   S.hold = false;
   S.allow = null;
+  S.later = null;
 }
 
 function finishTutorial(heldAtBell) {
@@ -1348,16 +1441,17 @@ function finishTutorial(heldAtBell) {
   meta = { ...meta, tutorialDone: true };
   keepMeta(meta);
   const saved = loadRun(); // a replay with a career saved: go back to it, never wipe it
-  ui.showCard(`
+  const pnl = ui.signed(S.day.realized);
+  showResult(() => ui.showCard(`
     <div class="eyebrow">Training done</div>
     <h2>${heldAtBell ? 'That would be a firing.' : 'Flat at the bell. Good.'}</h2>
-    <p>${heldAtBell ? 'You held through the bell. In a real eval that ends your run on the spot.' : 'That\'s the job: trade the day, respect the rules, be flat by 16:00.'}</p>
+    <p>${heldAtBell ? 'You held through the bell. In a real eval that ends your run on the spot.' : `You banked <b class="${pnl.cls}">${pnl.text}</b>. That's the job: catch a move, get out, and never hold past 16:00.`}</p>
     ${saved
     ? `<p>Your career is saved where you left it.</p>
     <button class="cta" data-action="back">Back to the title</button>`
-    : `<p>Now the real thing: five days, +$1,500 target, no second chances.</p>
+    : `<p>Now the real thing. You have five days to make <b>+${ui.money(TIER1.profitTarget)}</b>. Lose ${ui.money(TIER1.dailyLossLimit)} in one day and you're fired.</p>
     <button class="cta" data-action="go">Start your eval</button>`}
-  `, { go: () => startRun(), back: title });
+  `, { go: () => startRun(), back: title }));
 }
 
 // ---------- boot ----------
@@ -1450,7 +1544,7 @@ function settingsCard(back) {
 function pauseCard() {
   if (S.phase !== 'paused') return;
   pauseUp = true;
-  const tier = S.run ? (S.run.funded ? `Funded · week ${S.run.funded.week}` : `${tierOf(S.run).short} · day ${S.run.day}`) : '';
+  const tier = S.tutorial ? 'Training day' : S.run ? (S.run.funded ? `Funded · week ${S.run.funded.week}` : `${tierOf(S.run).short} · day ${S.run.day}`) : '';
   const n = savesPlaces();
   ui.showCard(`
     <div class="eyebrow">Paused${tier ? ` · ${ui.esc(tier)}` : ''}</div>
@@ -1462,7 +1556,7 @@ function pauseCard() {
       <button class="mrow" data-action="settings"><span><b>Settings</b><small>Sound, controls, help</small></span></button>
       <button class="mrow" data-action="guides"><span><b>Guides</b><small>Futures, options, day types</small></span></button>
     </div>
-    <button class="cta ghost small" data-action="quit">Quit to title · the day waits for you</button>
+    <button class="cta ghost small" data-action="quit">Quit to title${S.tutorial ? '' : ' · the day waits for you'}</button>
     ${SUPPORT}
   `, {
     resume: () => resume(),

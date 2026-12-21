@@ -1,7 +1,7 @@
 // Sound: ElevenLabs-generated files in assets/audio/, with a tiny WebAudio
 // synth as fallback for any file that is missing or still loading.
 // Three buses (sfx, ambience, music) feed a master gain.
-import { AUDIO } from './config.js';
+import { AUDIO, FEEL } from './config.js';
 
 const PREFS_KEY = 'funded.audio.v1';
 // 'all' = sfx + ambience + music, 'sfx' = sound effects only, 'off' = silent.
@@ -14,7 +14,8 @@ let loading = false;
 let mode = readMode();
 let scene = 'menu';           // 'menu' | 'day' | 'quiet'
 let raining = false;          // rain on the windows during a rainy day
-const loops = {};             // name -> { src, gain }
+const loops = {};             // name -> { src, at, from }: the player, when it started, and where in the loop
+const resumeAt = {};          // name -> where a stopped loop was, so it carries on from there
 
 function readMode() {
   try { const m = localStorage.getItem(PREFS_KEY); return MODES.includes(m) ? m : 'all'; } catch { return 'all'; }
@@ -37,7 +38,8 @@ export function unlockAudio() {
     ctx = new AC();
     const g = (v, to) => { const n = ctx.createGain(); n.gain.value = v; n.connect(to); return n; };
     const master = g(AUDIO.master, ctx.destination);
-    bus = { master, sfx: g(AUDIO.sfx, master), ambience: g(0, master), music: g(0, master), dayMusic: g(0, master), rain: g(0, master) };
+    const bed = g(1, master); // everything that loops, so duck() can lower it all at once
+    bus = { master, bed, sfx: g(AUDIO.sfx, master), ambience: g(0, bed), music: g(0, bed), dayMusic: g(0, bed), rain: g(0, bed) };
     applyLevels();
     load();
   }
@@ -123,17 +125,29 @@ function fadeLoop(name, target) {
     src.buffer = buffers[name];
     src.loop = true;
     src.connect(bus[name]);
-    src.start();
-    loops[name] = src;
+    const from = resumeAt[name] || 0;
+    src.start(0, from);
+    loops[name] = { src, at: t, from };
   }
   g.cancelScheduledValues(t);
   g.setValueAtTime(g.value, t);
   g.linearRampToValueAtTime(target, t + AUDIO.fadeSeconds);
   if (target === 0 && loops[name]) {
-    const src = loops[name];
+    const { src, at, from } = loops[name];
     delete loops[name];
+    resumeAt[name] = (from + t - at) % src.buffer.duration;
     src.stop(t + AUDIO.fadeSeconds + 0.05);
   }
+}
+
+/** Drop the music and room noise for a moment, so a headline or the bell lands. */
+export function duck(seconds = 1.2) {
+  if (!bus) return;
+  const g = bus.bed.gain;
+  const t = ctx.currentTime;
+  g.cancelScheduledValues(t);
+  g.setTargetAtTime(FEEL.duck, t, 0.04);
+  g.setTargetAtTime(1, t + seconds, 0.5);
 }
 
 // ---------- one-shots ----------
@@ -211,4 +225,12 @@ export const sfx = {
   // Mandate switch: a full stamp when it goes on, a lighter, higher one when it goes off.
   stamp: fx('stamp', (on = true) => (on ? {} : { gain: 0.5, rate: 1.3 })),
   purchase: fx('purchase'),
+  // Made in code. `k` is the close as a share of the daily limit (0..1): a bigger
+  // win climbs further, a bigger loss drops lower and longer.
+  win: (k) => [0, 4, 7, 12].slice(0, 2 + Math.round(k * 2)).forEach((n, i) => tone(660 * 2 ** (n / 12), 0.14, { type: 'triangle', gain: 0.05 + 0.04 * k, at: 0.05 + i * 0.065 })),
+  loss: (k) => tone(210 - 70 * k, 0.22 + 0.25 * k, { type: 'triangle', gain: 0.12 + 0.1 * k, at: 0.04, slide: 0.55 }),
+  // A low thump under a headline; harder with more on the line.
+  thump: (k) => tone(120, 0.3, { gain: 0.14 + 0.2 * k, slide: 0.35 }),
+  // Two beats, lub-dub, while a rule meter is nearly full.
+  heart: () => { tone(95, 0.13, { gain: 0.28, slide: 0.6 }); tone(80, 0.15, { gain: 0.2, at: 0.17, slide: 0.6 }); },
 };

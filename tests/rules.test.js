@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay } from '../js/rules.js';
-import { TIER1 } from '../js/config.js';
+import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson } from '../js/rules.js';
+import { TIER1, TIER2, TIER3 } from '../js/config.js';
 
 test('fills: add, reduce, reverse', () => {
   let p = applyFill(0, 0, 100, 10);
@@ -91,4 +91,23 @@ test('futures: whole contracts, fixed cap, $ per point', async () => {
   // Mulligan room scales with the tier's daily limit.
   const m = applyMulligan({ ...run, mulligans: 1 }, 46500, TIER2);
   assert.equal(m.floor, 46500 - TIER2.dailyLossLimit);
+});
+
+test('fired: the card says what would have helped', () => {
+  const run = newRun(TIER1, 1);
+  const base = newDay(run);
+  // MAX long at $100, down $750 when bad news hit.
+  const max = { ...base, qty: 832, avg: 100, tick: 500, fills: [{ tick: 300 }] };
+  const px = 100 - 750 / 832;
+  const news = [{ tick: 480, dir: -1 }];
+  assert.match(firedLesson('dailyLoss', max, px, TIER1, { news }), /^The news went against you\. You held 4x the smallest size\. At 25%, .* \$18[78], not \$750\.$/);
+  assert.doesNotMatch(firedLesson('dailyLoss', max, px, TIER1, { news: [{ tick: 480, dir: 1 }] }), /news/);
+  assert.doesNotMatch(firedLesson('dailyLoss', { ...max, fills: [{ tick: 490 }] }, px, TIER1, { news }), /news/); // opened after it
+  assert.match(firedLesson('dailyLoss', { ...max, qty: 208 }, px, TIER1), /Getting out sooner/);
+  assert.match(firedLesson('dailyLoss', { ...base, qty: 0, avg: 0 }, 100, TIER1), /small losses/);
+  assert.match(firedLesson('flatAtBell', max, px, TIER1), /FLATTEN/);
+  assert.match(firedLesson('flatAtBell', max, px, TIER3), /CLOSE/);
+  // Futures count contracts; options, puts against good news.
+  assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER2, 1), TIER2), qty: 6, avg: 1000, tick: 9 }, 994, TIER2), /6x .* At 1 contract, .* \$300, not \$1,800/);
+  assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER3, 1), TIER3), qty: 17, avg: 2, right: 'P', tick: 9, fills: [{ tick: 1 }] }, 0.2, TIER3, { news: [{ tick: 5, dir: 1 }] }), /^The news went against you\. You held 4x/);
 });
