@@ -31,6 +31,8 @@ Studio: Longlight Interactive. Owner GitHub: `Jxstrr0`. The owner works mostly f
 
 ## 2. Brand
 
+> **Replaced in 0.16.0.0 (21 December 2026):** Funded has its own look, "Office paper". The colours are the variables at the top of `css/style.css` and the rules are in `CLAUDE.md`. The palette below is the studio's, for studio pieces only.
+
 - Font: **Space Grotesk** (Google Fonts), with a system sans-serif fallback.
 - Palette:
   - clay `#D97757`

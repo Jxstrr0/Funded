@@ -4,10 +4,10 @@ import { SESSION } from './config.js';
 const COL = {
   up: '#2FBF71',
   down: '#E5484D',
-  ivory: '#FAF9F5',
-  dim: 'rgba(250,249,245,0.45)',
-  grid: 'rgba(250,249,245,0.07)',
-  lilac: '#B48CE8',
+  ink: '#F2F5FA',
+  dim: 'rgba(242,245,250,0.5)',
+  grid: 'rgba(242,245,250,0.07)',
+  flag: '#FFD84A',
   bg: '#0A1424',
 };
 
@@ -50,7 +50,7 @@ export class Chart {
 
     const fs = Math.max(8, Math.round(w * 0.03));
     const axisH = fs + 4;
-    ctx.font = `600 ${fs}px 'Space Grotesk', system-ui, sans-serif`;
+    ctx.font = `600 ${fs}px 'Libre Franklin', system-ui, sans-serif`;
     // Price gutter fits the widest label (4-digit futures prices need more room).
     const sample = String(Math.floor(d.last)).replace(/\d/g, '0') + '.00';
     const labelW = Math.max(fs * 3.6, ctx.measureText(sample).width + 7);
@@ -72,7 +72,7 @@ export class Chart {
     lo -= pad; hi += pad;
     const y = (p) => plotB - ((p - lo) / (hi - lo)) * (plotB - plotT);
 
-    ctx.font = `600 ${fs}px 'Space Grotesk', system-ui, sans-serif`;
+    ctx.font = `600 ${fs}px 'Libre Franklin', system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
 
     // Grid: 4 price levels. A label the last-price tag would cover is skipped.
@@ -111,7 +111,7 @@ export class Chart {
       const s = fs * 0.42;
       ctx.beginPath();
       if (!n.revealed) {
-        ctx.fillStyle = COL.lilac;
+        ctx.fillStyle = COL.flag;
         ctx.moveTo(cx, cy - s); ctx.lineTo(cx + s, cy); ctx.lineTo(cx, cy + s); ctx.lineTo(cx - s, cy);
       } else if (n.dir > 0) {
         ctx.fillStyle = COL.up;
@@ -124,21 +124,21 @@ export class Chart {
       ctx.fill();
       // faint guide up the chart for upcoming news
       if (!n.revealed) {
-        ctx.strokeStyle = 'rgba(180,140,232,0.25)';
+        ctx.strokeStyle = 'rgba(255,216,74,0.25)';
         ctx.setLineDash([2, 3]);
         ctx.beginPath(); ctx.moveTo(Math.round(cx) + 0.5, plotT); ctx.lineTo(Math.round(cx) + 0.5, plotB); ctx.stroke();
         ctx.setLineDash([]);
       }
     }
 
-    // Trading halts: a lilac band over the halted candles.
+    // Trading halts: a yellow band over the halted candles.
     for (const hz of d.halts || []) {
       const x0 = plotL + hz.from * slotW;
       const x1 = plotL + Math.min(hz.to, d.candles.length) * slotW;
       if (x1 <= x0) continue;
-      ctx.fillStyle = 'rgba(180,140,232,0.14)';
+      ctx.fillStyle = 'rgba(255,216,74,0.14)';
       ctx.fillRect(x0, plotT, x1 - x0, plotB - plotT);
-      ctx.fillStyle = COL.lilac;
+      ctx.fillStyle = COL.flag;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
       if (x1 - x0 > fs * 1.6) ctx.fillText('HALT', (x0 + x1) / 2, plotT + 2);
@@ -176,7 +176,7 @@ export class Chart {
         ctx.fillStyle = COL.down;
         ctx.moveTo(cx, cy + fsz); ctx.lineTo(cx + fsz, cy - fsz * 0.8); ctx.lineTo(cx - fsz, cy - fsz * 0.8);
       } else {
-        ctx.fillStyle = COL.ivory;
+        ctx.fillStyle = COL.ink;
         ctx.moveTo(cx, py - fsz); ctx.lineTo(cx + fsz, py); ctx.lineTo(cx, py + fsz); ctx.lineTo(cx - fsz, py);
       }
       ctx.closePath();
@@ -188,7 +188,7 @@ export class Chart {
       if (!r) continue;
       const txt = (r > 0 ? '▲ +$' : '▼ −$') + Math.abs(r).toLocaleString('en-US');
       const below = f.dir > 0 || (f.dir === 0 && py < (plotT + plotB) / 2);
-      ctx.font = `700 ${Math.round(fs * 0.85)}px 'Space Grotesk', system-ui, sans-serif`;
+      ctx.font = `700 ${Math.round(fs * 0.85)}px 'Libre Franklin', system-ui, sans-serif`;
       ctx.textAlign = cx > plotR - fs * 3 ? 'right' : cx < plotL + fs * 3 ? 'left' : 'center';
       ctx.textBaseline = below ? 'top' : 'bottom';
       const ty = Math.max(plotT + fs, Math.min(plotB - fs, below ? py + fsz * 3 : py - fsz * 3));
@@ -197,14 +197,14 @@ export class Chart {
       ctx.strokeText(txt, cx, ty);
       ctx.fillStyle = r > 0 ? COL.up : COL.down;
       ctx.fillText(txt, cx, ty);
-      ctx.font = `600 ${fs}px 'Space Grotesk', system-ui, sans-serif`;
+      ctx.font = `600 ${fs}px 'Libre Franklin', system-ui, sans-serif`;
       ctx.lineWidth = 1;
     }
 
     // Average price line.
     if (d.avg) {
       const yy = Math.round(y(d.avg)) + 0.5;
-      ctx.strokeStyle = COL.ivory;
+      ctx.strokeStyle = COL.ink;
       ctx.setLineDash([4, 3]);
       ctx.beginPath(); ctx.moveTo(plotL, yy); ctx.lineTo(plotR, yy); ctx.stroke();
       ctx.setLineDash([]);
@@ -212,18 +212,18 @@ export class Chart {
       // Label above the line, or below it when the line is near the top edge.
       const above = yy - fs - 2 > plotT;
       ctx.textBaseline = above ? 'bottom' : 'top';
-      ctx.fillStyle = COL.ivory;
+      ctx.fillStyle = COL.ink;
       ctx.fillText(d.avgLabel ?? (d.qty > 0 ? 'AVG ▲ LONG' : 'AVG ▼ SHORT'), plotL + 2, above ? yy - 1 : yy + 2);
     }
 
     // Last price tag.
-    ctx.fillStyle = COL.ivory;
+    ctx.fillStyle = COL.ink;
     ctx.fillRect(plotR + 1, ly - fs * 0.65, labelW - 1, fs * 1.3);
     ctx.fillStyle = COL.bg;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
     ctx.fillText(d.last.toFixed(2), plotR + 3, ly + 0.5);
-    ctx.strokeStyle = 'rgba(250,249,245,0.35)';
+    ctx.strokeStyle = 'rgba(242,245,250,0.35)';
     ctx.setLineDash([1, 3]);
     ctx.beginPath(); ctx.moveTo(plotL, Math.round(ly) + 0.5); ctx.lineTo(plotR, Math.round(ly) + 0.5); ctx.stroke();
     ctx.setLineDash([]);

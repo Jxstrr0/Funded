@@ -564,7 +564,7 @@ function mandateCard(picked) {
   ui.showCard(`
     <div class="eyebrow">New career · mandates</div>
     <h2>Rep <span class="rep">x${(1 + bonus).toFixed(2)}</span></h2>
-    <p style="font-size:3.2cqw">Optional handicaps for the whole career. Each one adds Rep, win or lose.</p>
+    <p style="font-size:3.2cqw">Handicaps you choose. They last the whole career and pay extra Rep, win or lose.</p>
     ${list}
     <button class="cta" data-action="go" style="margin-top:4cqw">Start eval</button>
     <button class="cta ghost small" data-action="back">Back</button>
@@ -604,8 +604,8 @@ function afterDraft(next, { rerolled = false } = {}) {
   const held = S.run.edges.map((id) => edgeById(id).name).join(', ');
   ui.showCard(`
     <div class="eyebrow">Pick an edge</div>
-    <h2>Pick one for the career</h2>
-    <p style="font-size:3.2cqw">Edges stack and last until you're fired. Promotions keep them.</p>
+    <h2>Take one</h2>
+    <p style="font-size:3.2cqw">You keep it until you're fired.</p>
     ${cards}
     ${left > 0 ? `<button class="cta ghost small" data-action="reroll" style="margin-top:3cqw">Reroll (${left} left)</button>` : ''}
     ${held ? `<div class="fine">Held: ${ui.esc(held)}</div>` : ''}
@@ -668,11 +668,11 @@ function openDay() {
   const first = r.day === 1 && !r.daily;
   const show = () => ui.showCard(`
     <div class="eyebrow">${ui.esc(eyebrow)}${rainDay(r) ? ' · Rain' : ''}</div>
-    <h2>${ui.esc(S.market.ticker)} <span style="font-weight:500;color:rgba(250,249,245,.6)">opens $${S.market.open.toFixed(2)}</span></h2>
+    <h2>${ui.esc(S.market.ticker)} <span class="open">opens $${S.market.open.toFixed(2)}</span></h2>
     ${dayTypeLine()}
-    ${RULES.blindNews ? `<p>News times hidden (Blind News). ${scheduled().length} headline${scheduled().length > 1 ? 's' : ''} today.</p>` : `<p>News at <b>${newsTimes()}</b>. Marked on the clock.</p>`}
-    ${RULES.option && first ? `<p>Options: tap <b>CALL</b> if you think it rises, <b>PUT</b> if it falls. You can only lose what you paid. Premium melts as the day runs, gets pumped before earnings, and is crushed the moment they land.</p>` : ''}
-    ${RULES.contract && first ? `<p>Futures: you trade whole <b>contracts</b>. Every ${RULES.contract.tickSize.toFixed(2)} tick is <b>$${RULES.contract.tickValue.toFixed(2)}</b> a contract. Max is ${RULES.maxContracts}, and it moves fast.</p>` : ''}
+    ${RULES.blindNews ? `<p>${scheduled().length} headline${scheduled().length > 1 ? 's' : ''} today. Blind News hides the times.</p>` : `<p>News at <b>${newsTimes()}</b>.</p>`}
+    ${RULES.option && first ? `<p>Options: tap <b>CALL</b> if you think it rises, <b>PUT</b> if it falls. You can only lose what you paid. Contracts lose value all day, and a lot of it the moment earnings land.</p>` : ''}
+    ${RULES.contract && first ? `<p>Futures: you trade whole <b>contracts</b>. Every ${RULES.contract.tickSize.toFixed(2)} tick is <b>$${RULES.contract.tickValue.toFixed(2)}</b> a contract. The most you can hold is ${RULES.maxContracts}, and that moves fast.</p>` : ''}
     ${ui.rows([
       ['Balance', ui.money(r.balance)],
       ...(RULES.contract
@@ -707,10 +707,10 @@ function dayTypeLine() {
   const T = DAY_TYPES.types[t];
   const name = t === 'fed' && RULES.option ? 'Earnings day' : T.name;
   const text = {
-    gap: () => `${S.market.gap > 0 ? '▲ Up' : '▼ Down'} ${Math.abs(S.market.gap * 100).toFixed(1)}% overnight. The first hour runs hard.`,
+    gap: () => `${S.market.gap > 0 ? '▲ Up' : '▼ Down'} ${Math.abs(S.market.gap * 100).toFixed(1)}% overnight. The first hour is wild.`,
     fed: () => `Quiet until ${RULES.blindNews ? 'one big release' : `the ${RULES.option ? 'earnings release' : 'Fed'} at ${ui.clockText(SESSION.marketOpenMinute + T.candle * SESSION.candleMinutes)}`}. One big move.`,
     trend: () => 'One direction all day. The news is smaller.',
-    halt: () => `One headline halts trading for ${T.candles * SESSION.candleMinutes} minutes. No orders while it lasts, and it reopens with a second jump.`,
+    halt: () => `One headline stops trading for ${T.candles * SESSION.candleMinutes} minutes. It jumps again when it reopens.`,
   }[t]();
   return `<p class="daytype"><b>${ui.esc(name)}.</b> ${ui.esc(text)}</p>`;
 }
@@ -872,7 +872,7 @@ function evalOver(rule, earned = []) {
 }
 
 function careerNote() {
-  return S.run.tier !== 'tier1' ? '<p style="font-size:3.2cqw">Your next career starts back at Tier 1. Rep and perks stay; edges are lost.</p>' : '';
+  return S.run.tier !== 'tier1' ? '<p style="font-size:3.2cqw">You start again at Tier 1. You keep your Rep and perks and lose your edges.</p>' : '';
 }
 
 function passed(earnedDay = []) {
@@ -895,9 +895,9 @@ function goFunded(r, rep, earned) {
   persist(true);
   resultCard(`
     <div class="eyebrow">Eval passed · funded</div>
-    <h1 class="stamp">Funded<span class="dot">.</span></h1>
-    <p>You passed ${ui.esc(from.name)} in ${r.history.length} days. The firm hands you a live ${ui.money(t.startBalance)} account. You've earned the window seat.</p>
-    <p style="font-size:3.2cqw">No target now. Every ${FUNDED.weekDays} days you keep ${Math.round(FUNDED.split * 100)}% of the week's profit (${Math.round(FUNDED.bonusSplit * 100)}% on a week of +${ui.money(FUNDED.bonusAt)} or more) and the account resets. Same rules: break one and you're out. Total paid out is your score.</p>
+    <h1 class="stamp">Funded</h1>
+    <p>You passed ${ui.esc(from.name)} in ${r.history.length} days. The firm gives you a live ${ui.money(t.startBalance)} account and the window seat.</p>
+    <p style="font-size:3.2cqw">There's no target now. Every ${FUNDED.weekDays} days you keep ${Math.round(FUNDED.split * 100)}% of the profit, or ${Math.round(FUNDED.bonusSplit * 100)}% if the week made ${ui.money(FUNDED.bonusAt)}, and the account resets. Break a rule and you're still out.</p>
     ${ui.rows([
       ['Final balance', ui.money(r.balance)],
       ['Total P&L', ui.signed(r.balance - from.startBalance).text, 'up'],
@@ -928,7 +928,7 @@ function payout(week, result, earnedDay = []) {
     <h2 class="stamp ${week.paid ? 'up' : 'down'}">${week.paid ? `Paid ${ui.money(week.paid)}` : 'No payout'}</h2>
     <p>${week.paid
     ? `You keep ${Math.round(week.split * 100)}% of the week's ${ui.money(week.profit)}. The account resets to ${ui.money(RULES.startBalance)}.`
-    : 'A red week pays nothing, and the loss carries into next week.'}</p>
+    : 'No pay for a red week, and the loss carries over.'}</p>
     ${ui.rows([
       ...(result.refund ? [['Insurance refund', `+${ui.money(result.refund)}`, 'up']] : []),
       ['Last day', day.text, day.cls],
@@ -955,8 +955,8 @@ function promoted(r, rep, earned = []) {
   persist(true);
   resultCard(`
     <div class="eyebrow">Eval passed · promoted</div>
-    <h1 class="stamp">Funded<span class="dot">.</span></h1>
-    <p>You passed ${ui.esc(from.name)} in ${r.history.length} days. The desk moves you up to <b>${ui.esc(next.name)}</b>.</p>
+    <h1 class="stamp">Funded</h1>
+    <p>You passed ${ui.esc(from.name)} in ${r.history.length} days. Next desk: <b>${ui.esc(next.name)}</b>.</p>
     ${ui.rows([
       ['Final balance', ui.money(r.balance)],
       ['Total P&L', ui.signed(r.balance - from.startBalance).text, 'up'],
@@ -967,7 +967,7 @@ function promoted(r, rep, earned = []) {
     ])}
     <button class="cta" data-action="go">Start ${ui.esc(next.short)}</button>
     ${REVIEW}
-    <div class="fine">Your edges come with you. Get fired up there and the next career starts at Tier 1.</div>
+    <div class="fine">Your edges come with you. If you get fired, you start again at Tier 1.</div>
   `, { go: () => { applyRunRules(); S.sizeIndex = RULES.defaultSizeIndex; afterDraft(openDay); } });
 }
 
@@ -1030,7 +1030,7 @@ function shop(back) {
   ui.showCard(`
     <div class="eyebrow">Perk shop</div>
     <h2>You have <span class="rep">${meta.rep} Rep</span></h2>
-    <p style="font-size:3.2cqw">Perks are permanent and apply from your next new eval. Earn Rep every run, even when you're fired. Edges are different: you pick those during a career.</p>
+    <p style="font-size:3.2cqw">Perks are yours for good, starting with your next eval. You earn Rep every run, fired or not.</p>
     ${list}
     <button class="cta" data-action="back" style="margin-top:4cqw">Done</button>
   `, actions);
@@ -1040,7 +1040,7 @@ function shop(back) {
 
 function statsCard(back) {
   const st = meta.stats;
-  const short = (id) => (TIERS[id] ? TIERS[id].short : '—');
+  const short = (id) => (TIERS[id] ? TIERS[id].short : 'None yet');
   const fav = favouriteEdge(st);
   const best = st.bestDay && st.bestDay.pnl > 0 ? st.bestDay : null; // a green day, or none yet
   const evals = st.passed.tier1 + st.passed.tier2 + st.passed.tier3 + st.fired + st.notFunded;
@@ -1056,17 +1056,17 @@ function statsCard(back) {
       ['Not funded (out of days)', String(st.notFunded)],
       ['Highest tier reached', short(st.topTier)],
       ['Days traded', st.days ? `${st.days} · ${Math.round(100 * st.greenDays / st.days)}% green` : '0'],
-      ['Best day', best ? `${ui.signed(best.pnl).text} · ${short(best.tier)}` : '—', best ? 'up' : ''],
+      ['Best day', best ? `${ui.signed(best.pnl).text} · ${short(best.tier)}` : 'None yet', best ? 'up' : ''],
       ['Longest career', `${st.longestCareer} day${st.longestCareer === 1 ? '' : 's'}`],
-      ['Favourite edge', fav && edgeById(fav.id) ? `${edgeById(fav.id).name} · ${fav.n}×` : '—'],
+      ['Favourite edge', fav && edgeById(fav.id) ? `${edgeById(fav.id).name} · ${fav.n}×` : 'None yet'],
       ['Payouts', st.payouts ? `${st.payouts} · ${ui.money(st.paidTotal)}` : '0', st.payouts ? 'up' : ''],
-      ['Best funded career', st.bestPaid ? ui.money(st.bestPaid) : '—', st.bestPaid ? 'up' : ''],
-      ['Best Daily', st.bestDaily ? `${ui.signed(st.bestDaily.pnl).text} · #${st.bestDaily.n}` : '—', st.bestDaily ? ui.signed(st.bestDaily.pnl).cls : ''],
+      ['Best funded career', st.bestPaid ? ui.money(st.bestPaid) : 'None yet', st.bestPaid ? 'up' : ''],
+      ['Best Daily', st.bestDaily ? `${ui.signed(st.bestDaily.pnl).text} · #${st.bestDaily.n}` : 'None yet', st.bestDaily ? ui.signed(st.bestDaily.pnl).cls : ''],
       ['Reputation earned', String(st.repEarned)],
     ])}
-    ${st.partial ? '<div class="fine">Counted from v0.9.0.3. Earlier careers aren\'t in here.</div>' : ''}
+    ${st.partial ? '<div class="fine">Careers from before v0.9.0.3 aren\'t counted.</div>' : ''}
     <button class="cta" data-action="ach" style="margin-top:4cqw">Achievements · ${Object.keys(meta.ach || {}).length} of ${ACHIEVEMENTS.length}</button>
-    ${passportSupported() && makeStamp(meta) ? '<button class="cta ghost" data-action="passport" style="border-color:#D97757">Add to Longlight Passport</button><div class="fine">Puts these numbers on the Longlight Passport with the studio\'s other games. Opens longlight.games in a new tab.</div>' : ''}
+    ${passportSupported() && makeStamp(meta) ? '<button class="cta ghost" data-action="passport" style="border-color:#D97757">Add to Longlight Passport</button><div class="fine">Opens longlight.games in a new tab and stamps these numbers there.</div>' : ''}
     <button class="cta ghost" data-action="back">Done</button>
   `, {
     back,
@@ -1087,7 +1087,7 @@ function achievementsCard(back) {
   ui.showCard(`
     <div class="eyebrow">Achievements</div>
     <h2>${Object.keys(have).length} of ${ACHIEVEMENTS.length}</h2>
-    <p style="font-size:3.2cqw">Some unlock new edges, which then turn up in your drafts.</p>
+    <p style="font-size:3.2cqw">Some of these unlock new edges.</p>
     ${list}
     <button class="cta" data-action="back" style="margin-top:4cqw">Done</button>
   `, { back });
@@ -1108,7 +1108,7 @@ function dailyCard(ch, note = '') {
   ui.showCard(`
     <div class="eyebrow">Daily Challenge #${ch.n}</div>
     <h2>${ui.esc(t.name)}</h2>
-    <p>One day, the same market for everyone today. Par is <b>+${ui.money(ch.par)}</b>. The tier's rules stand: break one and you're out.${done ? '' : ' Your first try is scored. Replays are practice.'}</p>
+    <p>Everyone gets the same market today. Par is <b>+${ui.money(ch.par)}</b>.${done ? '' : ' Only your first try counts.'}</p>
     ${done ? ui.rows([
     ['Your score', done.fired ? `Fired · ${sc.text}` : sc.text, done.fired ? 'down' : sc.cls],
     ['Par', done.pnl >= done.par && !done.fired ? 'Made it ✓' : `+${ui.money(done.par)}`, done.pnl >= done.par && !done.fired ? 'up' : ''],
@@ -1121,7 +1121,7 @@ function dailyCard(ch, note = '') {
     <button class="cta ghost" data-action="practice">Practice today's day</button>`
     : '<button class="cta" data-action="go">Start the challenge</button>'}
     <button class="cta ghost small" data-action="back">Back</button>
-    <div class="fine">No perks or mandates. A new challenge every day at midnight.</div>
+    <div class="fine">No perks or mandates. A new one at midnight.</div>
   `, {
     go: () => { an.track('game_started', { how: 'daily', first: firstVisit() }); intro(() => startDaily(ch, false)); },
     practice: () => { an.track('game_started', { how: 'daily_practice', first: firstVisit() }); intro(() => startDaily(ch, true)); },
@@ -1136,8 +1136,7 @@ function dailyEarlyCard() {
   ui.showCard(`
     <div class="eyebrow">Daily Challenge</div>
     <h2>Check your phone's date</h2>
-    <p>The first Daily Challenge was on ${ui.esc(first)}. This phone's date is earlier than that, so there is no Daily to play today.</p>
-    <p>Set the date in your phone's settings, then come back.</p>
+    <p>The first Daily Challenge was on ${ui.esc(first)}. Your phone thinks it's earlier than that. Fix the date in its settings and come back.</p>
     <button class="cta" data-action="back">Back</button>
   `, { back: title }, { clear: true });
 }
@@ -1240,7 +1239,7 @@ function guideHtml(kind) {
     ['Daily loss limit', ui.money(-t.dailyLossLimit)],
   ])}
       <p><b>Worked example.</b> At MAX, ${pts.toFixed(1)} points against you (about ${(100 * pts / mid).toFixed(1)}% of the price) uses the whole daily limit. At 1 contract it takes ${Math.round(t.dailyLossLimit / c.pointValue)} points.</p>
-      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, trailing drawdown ${ui.money(t.trailingDrawdown)}, flat by the bell. Size down until you know how it moves.</p>`;
+      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, trailing drawdown ${ui.money(t.trailingDrawdown)}, flat by the bell. Trade one contract until you know how it moves.</p>`;
   }
   if (kind === 'options') {
     const t = TIER3;
@@ -1255,26 +1254,26 @@ function guideHtml(kind) {
     return `
       <div class="eyebrow">New desk · options</div>
       <h2>${ui.esc(t.name)}</h2>
-      <p>Tap <b>CALL</b> if you think the stock rises, <b>PUT</b> if it falls. A contract is ${o.multiplier} shares' worth of premium, and the most you can lose is what you paid.</p>
+      <p>Tap <b>CALL</b> if you think the stock rises, <b>PUT</b> if it falls. One contract covers ${o.multiplier} shares. The most you can lose is what you paid.</p>
       ${ui.rows([
     ['$100 stock: a 100 call at the open', `$${open.toFixed(2)} · ${ui.money(open * o.multiplier)} a contract`],
     [`MAX (${ui.money(o.premiumBudget)} budget) buys`, `${n} contracts`],
     ['Stock +2% by noon', `about $${up.toFixed(2)} · ${pct(up)}`, 'up'],
     ['Stock flat at 15:30, after earnings', `about $${late.toFixed(2)} · ${pct(late)}`, 'down'],
   ])}
-      <p><b>Why.</b> Premium melts as the day runs, is pumped up before the earnings release, and is crushed the moment it lands, even when you called the direction.</p>
-      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, daily limit ${ui.money(-t.dailyLossLimit)}. At MAX, a wrong call can cost more than the daily limit.</p>`;
+      <p><b>Why.</b> A contract loses value as the day runs. It gets dearer before earnings and drops the moment they land, even if you called the direction.</p>
+      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, daily limit ${ui.money(-t.dailyLossLimit)}. At MAX, one wrong call can break it.</p>`;
   }
   const T = DAY_TYPES.types;
   return `
     <div class="eyebrow">Guide · day types</div>
-    <h2>Not every day is the same</h2>
-    <p>About 1 day in ${Math.round(1 / DAY_TYPES.chance)} is one of these. The day-open card says which.</p>
+    <h2>Some days are different</h2>
+    <p>About 1 day in ${Math.round(1 / DAY_TYPES.chance)} is one of these. You'll see which before the open.</p>
     ${ui.rows([
-    [T.gap.name, 'Gapped overnight; the first hour runs hard'],
-    [T.fed.name, 'Quiet, then one huge release at 14:00 (options: earnings)'],
+    [T.gap.name, 'Jumps overnight, wild first hour'],
+    [T.fed.name, 'Quiet, then one huge move at 14:00 (earnings on options)'],
     [T.trend.name, 'One direction all day, smaller news'],
-    [T.halt.name, `A headline freezes trading ${T.halt.candles * SESSION.candleMinutes} min, then a second jump`],
+    [T.halt.name, `News stops trading for ${T.halt.candles * SESSION.candleMinutes} min, then it jumps again`],
   ])}`;
 }
 
@@ -1412,7 +1411,7 @@ function playCountsBlock() {
   const b = (k, name, sel) => `<button class="cta ${sel ? '' : 'ghost'} small" role="radio" aria-checked="${sel}" data-action="an_${k}">${name}</button>`;
   return `<div class="eyebrow" style="margin-top:3cqw">Play counts</div>
       <div class="cta-row" role="radiogroup" aria-label="Play counts">${b('on', 'On', on)}${b('off', 'Off', !on)}</div>
-      <p class="fine">Counts which parts of the game get played, so the next update fixes the right thing. No cookies, nothing that says who you are, and never your save, your codes or anything you type. <a href="https://longlight.games/privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
+      <p class="fine">Counts which parts of the game get played. No cookies, nothing about who you are, and never your save, codes or anything you type. <a href="https://longlight.games/privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
 }
 
 function settingsCard(back) {
@@ -1426,11 +1425,12 @@ function settingsCard(back) {
     ${savesBlock()}
     ${fold('sound', 'Sound', AUDIO_CHOICES.find((a) => a[0] === mode)[1], `<div class="cta-row" role="radiogroup" aria-label="Sound">${AUDIO_CHOICES.map(([k, n]) =>
       `<button class="cta ${k === mode ? '' : 'ghost'} small" role="radio" aria-checked="${k === mode}" data-action="snd_${k}">${n}</button>`).join('')}</div>
-      <p class="fine">Music plays on the title and between days. M switches sound on a keyboard.</p>`)}
-    ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">On a phone, tap BUY, SELL and FLATTEN on the desk monitor; the pause button is in the corner of the top screen.</p>
-      <p class="fine">Keyboard: B buy · S sell · F flatten · 1–3 size · P or Space pause · M sound.</p>`)}
+      <p class="fine">Music plays on the title and between days.</p>`)}
+    ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">Tap BUY, SELL and FLATTEN on the bottom monitor. Pause is in the corner of the top one.</p>
+      <p class="fine keys">Keyboard: B buy · S sell · F flatten · 1–3 size · P or Space pause · M sound.</p>`)}
     ${fold('help', 'Help and about', 'guides, the studio', `<button class="cta ghost" data-action="guides">Guides</button>
-      <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>${playCountsBlock()}`)}
+      <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>${playCountsBlock()}
+      <p class="fine">Thanks to everyone who supports Longlight.${supporter.yes() ? '' : ` <a href="${ui.esc(SIGN_IN_URL)}" target="_blank" rel="noopener">Longlight Supporter? Sign in</a>`}</p>`)}
     ${SUPPORT}
     <div class="ver">Funded v${ui.esc(VERSION)} · © 2026 Kelbo / Longlight Interactive</div>
     <button class="cta ghost" data-action="back">Done</button>
@@ -1499,7 +1499,7 @@ function savesCard(back, note = '', part = '') {
     <p>${ui.esc(where)} · <span class="rep">${meta.rep} Rep</span>. The game saves here as you play.</p>
     ${note ? `<p class="saves-note" role="status">${ui.esc(note)}</p>` : ''}
     <h3 class="saves-h" id="svCode">Backup code</h3>
-    <p class="fine">Your careers, Rep, perks and stats as one line of text. Keep it in a note or a file, and paste it back on any device.</p>
+    <p class="fine">Your whole game as one line of text. Paste it back on any device.</p>
     ${code ? `<textarea id="saveCode" class="savecode" rows="3" readonly spellcheck="false" aria-label="Your backup code">${ui.esc(code)}</textarea>
     <div class="cta-row"><button class="cta" data-action="copy">Copy</button><button class="cta ghost" data-action="file">Save file</button></div>` : '<p class="fine">Nothing to back up yet.</p>'}
     <textarea id="pasteCode" class="savecode" rows="2" spellcheck="false" autocomplete="off" placeholder="FND1:…" aria-label="Paste a backup code"></textarea>
@@ -1609,10 +1609,10 @@ function title() {
   // A date before Daily #1 means the phone's date is wrong: no Daily to offer.
   const early = !dailyOpen(ch.key);
   if (early && dsaved) { clearRun(DAILY_KEY); dsaved = null; }
-  const dailyLabel = early ? 'Daily Challenge · check your date'
+  const dailyLabel = early ? 'Daily · check your date'
     : dsaved
     ? `Continue Daily #${ch.n}${dsaved.run.daily.practice ? ' · practice' : ''}`
-    : done ? `Daily #${ch.n} · ${ui.signed(done.pnl).text} · share` : `Daily Challenge #${ch.n} · ${TIERS[ch.tier].short}`;
+    : done ? `Daily #${ch.n} · ${ui.signed(done.pnl).text} · share` : `Daily #${ch.n} · ${TIERS[ch.tier].short}`;
   const contLabel = saved && (saved.run.funded
     ? `Continue · Funded · Week ${saved.run.funded.week}`
     : `Continue · ${tierOf(saved.run).short} · Day ${saved.run.day}`);
@@ -1625,15 +1625,11 @@ function title() {
     ? `Funded · Week ${saved.run.funded.week}`
     : `${tierOf(saved.run).short} · Day ${saved.run.day}`);
   ui.showCard(`
-    <div class="eyebrow">Longlight Interactive</div>
-    <h1>Funded<span class="dot">.</span></h1>
-    ${fresh ? `<p>The firm gives you $25,000 and five days. Make <b>+$1,500</b>.
-      Lose <b>$750</b> in a day, touch the drawdown floor, or hold through the bell, and you're out.
-      Pass to move up: $50k futures, then $100k options, then a funded account that pays out weekly.</p>
-    <p style="font-size:3.2cqw">Size buys a share of your buying power. News times are marked on the clock.</p>`
-    : '<p>Pass the eval, move up a tier, get funded.</p>'}
+    <h1>Funded</h1>
+    <p class="pitch">${fresh ? 'Five days to make $1,500. Break a rule and you\'re out.' : 'Make the target. Break a rule and you\'re out.'}</p>
+    <div class="gap"></div>
     ${saved ? `<button class="cta big" data-action="cont" aria-label="${ui.esc(contLabel)}">Continue<small>${ui.esc(where)}</small></button>`
-    : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'A guided first day, then your first eval' : '$25,000, five days, +$1,500 to pass'}</small></button>`}
+    : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'One guided day, then your first eval' : '$25,000, five days, +$1,500 to pass'}</small></button>`}
     ${fresh ? '' : `<div class="tgrid">
       ${saved ? '<button class="cta ghost" data-action="start">New eval</button>' : ''}
       <button class="cta ghost" data-action="daily">${ui.esc(dailyLabel)}</button>
@@ -1644,12 +1640,8 @@ function title() {
       <button class="cta ghost" data-action="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
       <button class="cta ghost" data-action="guides"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></svg>Help</button>
     </div>
-    <div class="fine keys">Desktop: B buy · S sell · F flatten · 1–3 size · P pause · M sound</div>
-    ${supporter.yes()
-      ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>'
-      : `<a class="hub ll-signin" href="${ui.esc(SIGN_IN_URL)}" target="_blank" rel="noopener">Longlight Supporter? Sign in</a>`}
-    <div class="fine ll-thanks">Thanks to everyone who supports Longlight.</div>
-    <div class="ver">A Longlight Interactive game, made in Canada${LEAF}<br>v${ui.esc(VERSION)} · <a href="${ui.esc(STUDIO.hubUrl)}">More games</a></div>
+    <div class="foot">${supporter.yes() ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>' : ''}
+      A <a href="${ui.esc(STUDIO.hubUrl)}">Longlight Interactive</a> game, made in Canada${LEAF} v${ui.esc(VERSION)}</div>
   `, {
     settings: () => settingsCard(title),
     start: () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); },

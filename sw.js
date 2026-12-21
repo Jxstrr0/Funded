@@ -28,7 +28,7 @@ const CORE = [
   'js/audio.js', 'js/fx.js', 'js/clicker.js', 'js/edges.js', 'js/meta.js', 'js/save.js',
   'js/tutorial.js', 'js/options.js', 'js/daily.js', 'js/passport.js', 'js/passport-stamp.js',
   'js/savecode.js', 'js/cloud.js', 'js/supporter.js', 'js/analytics.js',
-  'assets/fonts/space-grotesk-latin.woff2', 'assets/fonts/space-grotesk-latin-ext.woff2',
+  'assets/fonts/libre-franklin-latin.woff2', 'assets/fonts/libre-franklin-latin-ext.woff2', 'assets/fonts/courier-prime-latin-700.woff2',
   'assets/icons/favicon-32.png', 'assets/icons/apple-touch-icon.png',
   'assets/icons/icon-192.png', 'assets/icons/icon-512.png',
   'assets/wide.jpg', 'assets/intro.mp4',
