@@ -181,7 +181,7 @@ export function setNewsIn(seconds) {
 export function showNotice(text) {
   el.news.hidden = false;
   el.news.className = 'news-banner';
-  el.news.style.color = 'var(--flag)';
+  el.news.style.color = 'var(--lit)';
   el.news.textContent = text;
   clearTimeout(newsTimer);
   newsTimer = setTimeout(() => { el.news.hidden = true; el.news.style.color = ''; }, 6000);

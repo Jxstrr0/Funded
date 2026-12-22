@@ -1,5 +1,5 @@
-Copyright 2020 The Libre Franklin Project Authors (https://github.com/googlefonts/Libre-Franklin)
-Copyright 2015 The Courier Prime Project Authors (https://github.com/quoteunquoteapps/CourierPrime)
+Copyright 2019 The Oxanium Project Authors (https://github.com/sevmeyer/oxanium)
+Copyright 2012 The B612 Project Authors (https://github.com/polarsys/b612)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -1722,6 +1722,7 @@ function title() {
     <h1>Funded</h1>
     <p class="pitch">${fresh ? 'Five days to make $1,500. Break a rule and you\'re out.' : 'Make the target. Break a rule and you\'re out.'}</p>
     <div class="gap"></div>
+    <div class="deck">
     ${saved ? `<button class="cta big" data-action="cont" aria-label="${ui.esc(contLabel)}">Continue<small>${ui.esc(where)}</small></button>`
     : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'One guided day, then your first eval' : '$25,000, five days, +$1,500 to pass'}</small></button>`}
     ${fresh ? '' : `<div class="tgrid">
@@ -1736,6 +1737,7 @@ function title() {
     </div>
     <div class="foot">${supporter.yes() ? '<div class="ll-supporter"><span aria-hidden="true">★</span> Longlight Supporter · thank you</div>' : ''}
       A <a href="${ui.esc(STUDIO.hubUrl)}">Longlight Interactive</a> game, made in Canada${LEAF} v${ui.esc(VERSION)}</div>
+    </div>
   `, {
     settings: () => settingsCard(title),
     start: () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); },
