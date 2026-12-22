@@ -1725,7 +1725,7 @@ function title() {
     <div class="gap"></div>
     <div class="deck">
     ${saved ? `<button class="cta big" data-action="cont" aria-label="${ui.esc(contLabel)}">Continue<small>${ui.esc(where)}</small></button>`
-    : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'One guided day, then your first eval' : '$25,000, five days, +$1,500 to pass'}</small></button>`}
+    : `<button class="cta big" data-action="start">${fresh ? 'Start training day' : 'Start eval'}<small>${fresh ? 'One guided day, then your first eval' : `+${ui.money(TIER1.profitTarget)} in ${TIER1.evalDays} days, trade on at least ${TIER1.minTradingDays}`}</small></button>`}
     ${fresh ? '' : `<div class="tgrid">
       ${saved ? '<button class="cta ghost" data-action="start">New eval</button>' : ''}
       <button class="cta ghost" data-action="daily">${ui.esc(dailyLabel)}</button>
