@@ -101,7 +101,7 @@ const has = (perk) => !S.tutorial && S.run?.perks?.includes(perk);
 const hasEdge = (id) => !S.tutorial && !!S.run?.edges?.includes(id);
 
 let chart;
-const tierOf = (run) => TIERS[run?.tier] || TIER1;
+const tierOf = (run) => (Object.hasOwn(TIERS, run?.tier ?? '') ? TIERS[run.tier] : TIER1);
 
 /** Switch the active tier's rules (with the run's perks) and its size buttons. */
 function useRules(rules) {

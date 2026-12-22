@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { EDGES, MANDATES, PERKS, SESSION, TIERS } from '../js/config.js';
 import { newRun, newDay } from '../js/rules.js';
 import { loadRun, saveRun, tidySave } from '../js/save.js';
-import { loadMeta } from '../js/meta.js';
+import { defaultMeta, loadMeta, tidyMeta } from '../js/meta.js';
 
 const N_TICKS = SESSION.candles * SESSION.ticksPerCandle;
 const DAY_MS = SESSION.realSeconds * 1000;
@@ -118,4 +118,29 @@ test('a run whose own numbers are not real numbers reads as no run (0.13.0.1)', 
   assert.equal(out.live, null);
   assert.equal('sizeIndex' in out, false);
   assert.deepEqual(out.run, run);
+});
+
+test('a bent Daily result never reaches the title', () => {
+  const good = { n: 37, tier: 'tier1', pnl: 120, fired: false, rule: '', par: 250, trades: [1, -1] };
+  const bent = { toString: 1 };
+  const m = tidyMeta({ ...defaultMeta(), rep: 10, daily: {
+    '2026-12-20': good, '2026-12-21': { ...good, pnl: bent }, '2026-12-22': { ...good, tier: 'constructor' },
+    '2026-13-45': good, today: good, '2026-12-19': null, '2026-12-18': { ...good, par: '250' },
+    '2026-12-17': { ...good, rule: bent, trades: 'x', fired: 'yes' },
+  } });
+  assert.deepEqual(Object.keys(m.daily), ['2026-12-20', '2026-12-17']);
+  assert.deepEqual(m.daily['2026-12-20'], good); // one the game wrote comes back unchanged
+  assert.deepEqual(m.daily['2026-12-17'], { ...good, rule: '', trades: [], fired: false });
+  assert.equal(tidyMeta({ ...defaultMeta(), rep: -5 }).rep, 0);
+});
+
+test('a run on a tier the game does not have, or a Daily without its numbers, reads as no run', () => {
+  for (const tier of ['constructor', '__proto__', 'toString', 'tier9']) {
+    const save = copy(honest());
+    save.run.tier = tier;
+    assert.equal(tidySave(save), null, tier);
+  }
+  const save = copy(honest());
+  save.run.daily = { key: '2026-12-22', n: 37, par: { toString: 1 } };
+  assert.equal(tidySave(save), null);
 });

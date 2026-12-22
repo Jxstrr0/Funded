@@ -1,6 +1,6 @@
 // Meta progress across runs: Reputation, perks, tutorial flag. Pure maths plus
 // a guarded localStorage load/save.
-import { PERKS, MANDATES, REPUTATION, ACHIEVEMENTS } from './config.js';
+import { PERKS, MANDATES, REPUTATION, ACHIEVEMENTS, TIERS } from './config.js';
 
 const KEY = 'funded.meta.v1';
 
@@ -154,6 +154,23 @@ export function loadMeta() {
   }
 }
 
+/**
+ * The scored Dailies, each rebuilt from plain values: a real date, real
+ * numbers, a tier the game has. Anything else is dropped. The title prints
+ * today's, so a bent one used to stop the game at every launch.
+ */
+function dailyOf(played) {
+  const num = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9;
+  const out = {};
+  for (const [key, r] of Object.entries(played)) {
+    const day = /^\d{4}-\d{2}-\d{2}$/.test(key) ? new Date(`${key}T00:00:00Z`) : null;
+    if (!day || Number.isNaN(+day) || day.toISOString().slice(0, 10) !== key) continue;
+    if (!r || typeof r !== 'object' || ![r.n, r.pnl, r.par].every(num) || typeof r.tier !== 'string' || !Object.hasOwn(TIERS, r.tier)) continue;
+    out[key] = { n: r.n, tier: r.tier, pnl: r.pnl, fired: r.fired === true, rule: typeof r.rule === 'string' ? r.rule.slice(0, 60) : '', par: r.par, trades: (Array.isArray(r.trades) ? r.trades : []).filter(num).slice(0, 500) };
+  }
+  return out;
+}
+
 /** A career record from storage or a backup code, put right: a damaged one reads as a fresh record. */
 export function tidyMeta(m) {
   if (!m || typeof m !== 'object' || typeof m.rep !== 'number' || !Number.isFinite(m.rep)) return defaultMeta();
@@ -161,7 +178,7 @@ export function tidyMeta(m) {
   // Only perks and mandates the game has, each once: a damaged record must not start a run with one it can't look up.
   const known = (list, table) => [...new Set(Array.isArray(list) ? list : [])].filter((id) => table.some((x) => x.id === id));
   const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
-  return { ...defaultMeta(), ...m, runs: count(m.runs), passes: count(m.passes), tutorialDone: m.tutorialDone === true, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: obj(m.daily), seen: obj(m.seen) };
+  return { ...defaultMeta(), ...m, rep: Math.min(1e9, count(m.rep)), runs: count(m.runs), passes: count(m.passes), tutorialDone: m.tutorialDone === true, owned: known(m.owned, PERKS), mandates: known(m.mandates, MANDATES), stats: statsOf(m), ach: obj(m.ach), daily: dailyOf(obj(m.daily)), seen: obj(m.seen) };
 }
 
 export function saveMeta(meta) {
