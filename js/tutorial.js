@@ -5,7 +5,7 @@
 // `api` (from main): hold(bool), allow(array|null), seekCandle(n), seekBellWindow(),
 // after(ms, fn) on the session clock (so a pause pauses it too), finish(),
 // coach(target, html, onNext, keepClear), hideCoach()
-import { TUTORIAL } from './config.js';
+import { TUTORIAL, TIER1 } from './config.js';
 
 export function createTutorial(api) {
   let step = '';
@@ -51,7 +51,7 @@ export function createTutorial(api) {
       api.hold(true);
       api.allow([]);
       api.coach('meters',
-        'Banked. These bars are the firm\'s rules. Fill <b>LOSS</b> (today) or <b>DD</b> (down from your best) and you\'re fired. Fill <b>TGT</b> and you pass.',
+        `Banked. These bars are the firm's rules. Fill <b>LOSS</b> (today) or <b>DD</b> (down from your best) and you're fired. To pass, fill <b>TGT</b> and trade on at least <b>${TIER1.minTradingDays} days</b>.`,
         () => go('newsWait'));
     },
     newsWait() {
