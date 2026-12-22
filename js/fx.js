@@ -44,7 +44,7 @@ export function pnlPop(value, big = false) {
 }
 let pops = [];
 
-/** Flash both monitors: 'bell' (ivory), 'fired' (red) or 'pass' (green). */
+/** Flash both monitors: 'bell' (white), 'fired' (red) or 'pass' (green). */
 export function screenFlash(kind) {
   for (const s of [$('screenTop'), $('screenBottom')]) {
     s.dataset.flash = kind;

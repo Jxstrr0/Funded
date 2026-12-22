@@ -181,7 +181,7 @@ export function setNewsIn(seconds) {
 export function showNotice(text) {
   el.news.hidden = false;
   el.news.className = 'news-banner';
-  el.news.style.color = 'var(--lilac)';
+  el.news.style.color = 'var(--lit)';
   el.news.textContent = text;
   clearTimeout(newsTimer);
   newsTimer = setTimeout(() => { el.news.hidden = true; el.news.style.color = ''; }, 6000);
@@ -433,8 +433,10 @@ export function showReview(onBack) {
   announce('Review. Your trades are marked on the chart.');
 }
 
+/** Label and value lines on a card. Figures are typed; words and long values keep the plain font. */
 export function rows(list) {
-  return `<ul class="rules">${list.map(([k, v, cls = '']) => `<li><span>${esc(k)}</span><b class="${cls}">${esc(v)}</b></li>`).join('')}</ul>`;
+  const words = (v) => (!/\d/.test(v) || String(v).length > 24 ? ' words' : '');
+  return `<ul class="rules">${list.map(([k, v, cls = '']) => `<li><span>${esc(k)}</span><b class="${cls}${words(v)}">${esc(v)}</b></li>`).join('')}</ul>`;
 }
 
 export { esc };
