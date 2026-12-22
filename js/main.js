@@ -790,6 +790,7 @@ function firstDayCard(eyebrow) {
     ${dayTypeLine()}
     ${ui.rows([
     ['Make', `+${ui.money(RULES.profitTarget)} in ${RULES.evalDays} days`, 'up'],
+    ['Trade on', `at least ${RULES.minTradingDays} of those days`],
     ['Fired if you lose', `${ui.money(RULES.dailyLossLimit)} in a day`, 'down'],
     ['Fired if you hold', 'past the 16:00 bell', 'down'],
   ])}
@@ -1448,7 +1449,7 @@ function finishTutorial(heldAtBell) {
     ${saved
     ? `<p>Your career is saved where you left it.</p>
     <button class="cta" data-action="back">Back to the title</button>`
-    : `<p>Now the real thing. You have five days to make <b>+${ui.money(TIER1.profitTarget)}</b>. Lose ${ui.money(TIER1.dailyLossLimit)} in one day and you're fired.</p>
+    : `<p>Now the real thing. You have five days to make <b>+${ui.money(TIER1.profitTarget)}</b>, and you must trade on at least <b>${TIER1.minTradingDays}</b> of them. Lose ${ui.money(TIER1.dailyLossLimit)} in one day and you're fired.</p>
     <button class="cta" data-action="go">Start your eval</button>`}
   `, { go: () => startRun(), back: title }));
 }
