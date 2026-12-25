@@ -117,7 +117,7 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.16.0.7';
+export const VERSION = '0.16.0.8';
 
 // Studio links and shared art.
 export const STUDIO = {
@@ -351,6 +351,10 @@ export const PERKS = [
   { id: 'analyst', name: 'Analyst', cost: 100, desc: 'Choose from 4 edges instead of 3.', extraChoices: 1 },
   { id: 'headStart', name: 'Head Start', cost: 140, desc: 'Every career starts with one random edge.' },
 ];
+
+// Shares: a BUY or SELL against your position within this share of its size closes
+// it exactly, instead of leaving a few shares or flipping you (rules.js orderDelta).
+export const CLOSE_SLACK = 0.1;
 
 // Edges: after each day you survive, pick 1 of 3 random cards. An edge lasts
 // for the rest of the career (promotions keep it) and is gone when you're
