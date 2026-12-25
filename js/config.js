@@ -117,7 +117,7 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.16.0.8';
+export const VERSION = '0.16.1.0';
 
 // Studio links and shared art.
 export const STUDIO = {
@@ -489,6 +489,7 @@ export const FEEL = {
   newsShake: [1, 2.4],     // screen shake on a headline: with no position, and at MAX
   heartFrom: 0.8,          // a rule meter this full starts the heartbeat...
   heartMs: [950, 380],     // ...beating this often, down to this often at 100%
+  closeDayGuardMs: 800,    // CLOSE DAY ignores a tap this soon after an order, so a double tap on FLATTEN can't end the day
   closeQuiet: 0.03,        // a close smaller than this share of the daily limit gets no extra sound
   closeBig: 0.4,           // ...and one this big also flashes the monitors
   bellHoldMs: 800,         // the closing bell rings out before the results card

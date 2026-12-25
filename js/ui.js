@@ -122,6 +122,12 @@ export function setActionLabels([buy, sell, flat]) {
   el.flat.textContent = flat;
 }
 
+/** The third order button: its label, and lit while it ends the day with a pass. */
+export function setFlatButton(text, closes) {
+  if (el.flat.textContent !== text) el.flat.textContent = text;
+  el.flat.classList.toggle('closes', closes);
+}
+
 function press(btn) {
   btn.classList.add('pressed');
   setTimeout(() => btn.classList.remove('pressed'), 90);
