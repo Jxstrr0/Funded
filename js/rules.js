@@ -6,7 +6,7 @@ const edgeById = (id) => EDGES.find((e) => e.id === id);
 export const RULE_TEXT = {
   dailyLoss: { name: 'Daily loss limit', detail: (r) => `You lost $${r.dailyLossLimit.toLocaleString('en-US')} in one day, counting open P&L.` },
   drawdown: { name: 'Trailing max drawdown', detail: () => 'Your equity touched the drawdown floor.' },
-  flatAtBell: { name: 'Flat at the bell', detail: () => 'You were still holding a position when the market closed.' },
+  flatAtBell: { name: 'Held past the bell', detail: () => 'You were still holding a position when the market closed.' },
   target: { name: 'Profit target not reached', detail: (r) => `The eval ended after ${r.evalDays} days without reaching the target.` },
   minDays: { name: 'Minimum trading days', detail: (r) => `You need at least ${r.minTradingDays} days with a trade.` },
 };
@@ -75,7 +75,16 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
  * position was held at; `news` the day's headlines.
  */
 export function firedLesson(rule, day, price, rules, { news = [], ticksPerCandle = 24 } = {}) {
-  if (rule === 'flatAtBell') return `Win or lose, tap ${rules.option ? 'CLOSE' : 'FLATTEN'} before the bell countdown runs out.`;
+  const s = rules.sizes[0]; // the tier's smallest size
+  const unit = s.contracts ?? Math.floor((s.share * (rules.option ? rules.option.premiumBudget : day.buyingPower)) / (day.avg * (day.mult ?? 1)));
+  if (rule === 'flatAtBell') {
+    const n = Math.abs(day.qty);
+    // Shares only: the price moves between a BUY and a SELL, so the same size rarely sells the same number.
+    if (!rules.option && !rules.contract && n && n < unit / 2) {
+      return `You still held ${n.toLocaleString('en-US')} share${n > 1 ? 's' : ''}. ${day.qty > 0 ? 'SELL' : 'BUY'} rarely closes a trade exactly. FLATTEN always does.`;
+    }
+    return `Win or lose, tap ${rules.option ? 'CLOSE' : 'FLATTEN'} before the bell countdown runs out.`;
+  }
   const lost = -openPnl(day, price);
   if (!day.qty || lost <= 0) return 'Several small losses add up. After two bad trades, sit out until the next headline.';
   const usd = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -84,9 +93,7 @@ export function firedLesson(rule, day, price, rules, { news = [], ticksPerCandle
   const opened = (day.fills || []).at(-1)?.tick ?? 0;
   const hit = news.some((n) => n.dir === -dir && n.tick > opened && n.tick <= day.tick && day.tick - n.tick <= 5 * ticksPerCandle);
   const lead = hit ? 'The news went against you. ' : '';
-  // The same loss at the tier's smallest size.
-  const s = rules.sizes[0];
-  const unit = s.contracts ?? Math.floor((s.share * (rules.option ? rules.option.premiumBudget : day.buyingPower)) / (day.avg * (day.mult ?? 1)));
+  // The same loss at the smallest size.
   const times = Math.abs(day.qty) / Math.max(1, unit);
   if (times >= 1.5) return `${lead}You held ${Math.round(times)}x the smallest size. At ${s.label}${s.contracts ? ' contract' : ''}, the trade that got you would have cost ${usd(lost / times)}, not ${usd(lost)}.`;
   return `${lead}The trade that got you was down ${usd(lost)}. Getting out sooner costs less than waiting for it to come back.`;

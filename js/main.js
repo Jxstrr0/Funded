@@ -794,7 +794,7 @@ function firstDayCard(eyebrow) {
     ['Fired if you lose', `${ui.money(RULES.dailyLossLimit)} in a day`, 'down'],
     ['Fired if you hold', 'past the 16:00 bell', 'down'],
   ])}
-    <p class="lesson"><b>A first plan:</b> stay on ${ui.esc(RULES.sizes[0].label)}. Wait for a ◆, trade the way the news goes, and get out after a few seconds. Size up once it's working.</p>
+    <p class="lesson"><b>A first plan:</b> stay on ${ui.esc(RULES.sizes[0].label)}. Wait for a ◆, trade the way the news goes, then tap <b>FLATTEN</b> after a few seconds. Size up once it's working.</p>
     <button class="cta" data-action="go">Open the market</button>
   `, { go: beginDay });
 }
