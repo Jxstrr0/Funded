@@ -84,6 +84,7 @@ const S = {
   allow: null,        // tutorial: allowed actions, null = all
   later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
+  label: '',          // the day shown on the top monitor
   note: null,         // "target met" line on the desk, read out once when it changes
   tgtMet: false,      // target meter already full (for the one-time pop)
   tape: [],           // Rewind edge: recent day snapshots [{elapsed, day, revealed}]
@@ -168,10 +169,16 @@ function warmTier(t) {
 
 const price = () => S.market.ticks[Math.max(0, S.day.tick)];
 const minuteNow = () => SESSION.marketOpenMinute + (S.elapsed / DAY_MS) * SESSION.marketMinutes;
-const dayLabel = () => (S.tutorial ? 'Training'
-  : S.run.daily ? `Daily #${S.run.daily.n}`
-    : S.run.funded ? `Wk ${S.run.funded.week} · Day ${S.run.history.length + 1}`
-      : `Day ${S.run.day} of ${RULES.evalDays}`);
+function dayLabel() {
+  // Once the day is over the run has moved on to the next one: keep this day's label for the results and the review.
+  if (S.phase !== 'over') {
+    S.label = S.tutorial ? 'Training'
+      : S.run.daily ? `Daily #${S.run.daily.n}`
+        : S.run.funded ? `Wk ${S.run.funded.week} · Day ${S.run.history.length + 1}`
+          : `Day ${S.run.day} of ${RULES.evalDays}`;
+  }
+  return S.label;
+}
 const allowed = (kind) => !S.allow || S.allow.includes(kind);
 const newsTime = (n) => ui.clockText(SESSION.marketOpenMinute + n.candle * SESSION.candleMinutes);
 const scheduled = () => S.market.news.filter((n) => !n.reopen); // a halt's reopening isn't on the schedule
@@ -633,7 +640,7 @@ function mandateCard(picked) {
   ui.showCard(`
     <div class="eyebrow">New career · mandates</div>
     <h2>Rep <span class="rep">x${(1 + bonus).toFixed(2)}</span></h2>
-    <p style="font-size:3.2cqw">Handicaps you choose. They last the whole career and pay extra Rep, win or lose.</p>
+    <p style="font-size:3.2cqw">Optional. Each one makes the whole career harder and pays extra Rep, win or lose. Leave them off for a normal eval.</p>
     ${list}
     <button class="cta" data-action="go" style="margin-top:4cqw">Start eval</button>
     <button class="cta ghost small" data-action="back">Back</button>
@@ -751,7 +758,7 @@ function openDay() {
           ? [['Strike', `${S.market.strike} calls & puts, expire 16:00`], ['Premium budget', `${ui.money(RULES.option.premiumBudget)} a position`]]
           : [[`Buying power (${RULES.buyingPowerMultiplier}x)`, ui.money(S.day.buyingPower)]]),
       ['Daily loss limit', ui.money(-RULES.dailyLossLimit)],
-      ['Drawdown floor', ui.money(r.floor)],
+      ['Fired at (DD)', ui.money(r.floor)],
       ...goal,
       ...(r.perks.length ? [['Perks', r.perks.map((id) => PERKS.find((p) => p.id === id).name).join(', ') + (r.perks.includes('mulligan') ? ` (${r.mulligans} mulligan left)` : '')]] : []),
       ...careerRows(),
@@ -865,7 +872,7 @@ function closingBell() {
         ? [['Week so far', ui.signed(run.balance - RULES.startBalance).text, ui.signed(run.balance - RULES.startBalance).cls]]
         : [['Trading days counted', `${run.daysCounted} of ${RULES.minTradingDays}`],
           [toTarget > 0 ? 'Still to target' : 'Target', toTarget > 0 ? ui.money(toTarget) : 'Reached, hold it', toTarget > 0 ? '' : 'up']]),
-      ['Drawdown floor', run.floor !== prevFloor ? `${ui.money(prevFloor)} → ${ui.money(run.floor)}` : ui.money(run.floor)],
+      ['Fired at (DD)', run.floor !== prevFloor ? `${ui.money(prevFloor)} → ${ui.money(run.floor)}` : ui.money(run.floor)],
       ...(f ? [] : [['Days left', String(RULES.evalDays - result.day)]]),
       ...achRows(earned),
     ])}
@@ -1334,7 +1341,7 @@ function guideHtml(kind) {
     ['Daily loss limit', ui.money(-t.dailyLossLimit)],
   ])}
       <p><b>Worked example.</b> At MAX, ${pts.toFixed(1)} points against you (about ${(100 * pts / mid).toFixed(1)}% of the price) uses the whole daily limit. At 1 contract it takes ${Math.round(t.dailyLossLimit / c.pointValue)} points.</p>
-      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, trailing drawdown ${ui.money(t.trailingDrawdown)}, flat by the bell. Trade one contract until you know how it moves.</p>`;
+      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, fired if you fall ${ui.money(t.trailingDrawdown)} from your best close (DD), flat by the bell. Trade one contract until you know how it moves.</p>`;
   }
   if (kind === 'options') {
     const t = TIER3;

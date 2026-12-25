@@ -117,7 +117,7 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.16.0.5';
+export const VERSION = '0.16.0.6';
 
 // Studio links and shared art.
 export const STUDIO = {
@@ -362,7 +362,7 @@ export const EDGES = [
   { id: 'stopDiscipline', name: 'Stop Discipline', weight: 3, desc: "Auto-flatten when a position's open loss reaches 60% of the daily limit.", atShareOfLimit: 0.6 },
   { id: 'tapeReader', name: 'Tape Reader', weight: 1, desc: 'News markers show ▲ or ▼ 1 second before the headline hits.', leadSeconds: 1.0 },
   { id: 'riskFriend', name: 'Risk Desk Friend', weight: 3, desc: 'Daily loss limit +10% for the rest of the career.', lossBuffer: 0.10 },
-  { id: 'shortWeek', name: 'Short Week', weight: 2, desc: 'Profit target -12%.', targetCut: 0.12 },
+  { id: 'shortWeek', name: 'Short Week', weight: 2, desc: 'The profit target is 12% lower.', targetCut: 0.12 },
   { id: 'coffee', name: 'Coffee', weight: 3, desc: 'The clock runs 15% slower.', slowdown: 0.15 },
   { id: 'whisper', name: 'Whisper', weight: 1, desc: "The day-open card tells you which way the day's first headline goes." },
   { id: 'rainmaker', name: 'Rainmaker', weight: 2, desc: 'Rep earned this career x1.25.', repBonus: 0.25 },
@@ -370,7 +370,7 @@ export const EDGES = [
   // Added in 0.10. `unlock` names the achievement (ACHIEVEMENTS) that puts an edge in the draw.
   { id: 'insurance', name: 'Insurance', weight: 2, unlock: 'dailyFive', desc: "After a red day, the firm refunds 25% of the day's loss at the close.", refund: 0.25 },
   { id: 'bellClerk', name: 'Bell Clerk', weight: 1, unlock: 'tier2Pass', desc: 'At the bell, an open position is closed for you instead of getting you fired.' },
-  { id: 'ironStomach', name: 'Iron Stomach', weight: 3, desc: 'Trailing drawdown 25% deeper.', drawdownBoost: 0.25 },
+  { id: 'ironStomach', name: 'Iron Stomach', weight: 3, desc: 'You can fall 25% further from your best close (DD) before you are fired.', drawdownBoost: 0.25 },
   { id: 'biggerBook', name: 'Bigger Book', weight: 2, tiers: ['tier2'], desc: 'Futures: max position +2 contracts.', extraContracts: 2 },
   { id: 'deepPockets', name: 'Deep Pockets', weight: 2, tiers: ['tier3'], desc: 'Options: premium budget +25%.', budgetBoost: 0.25 },
   { id: 'leverageLoan', name: 'Leverage Loan', weight: 2, cursed: true, unlock: 'funded', desc: 'Cursed. Every size is 40% bigger, but your daily loss limit is 15% smaller.', sizeBoost: 0.4, lossCut: 0.15 },

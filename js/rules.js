@@ -5,7 +5,7 @@ const edgeById = (id) => EDGES.find((e) => e.id === id);
 
 export const RULE_TEXT = {
   dailyLoss: { name: 'Daily loss limit', detail: (r) => `You lost $${r.dailyLossLimit.toLocaleString('en-US')} in one day, counting open P&L.` },
-  drawdown: { name: 'Trailing max drawdown', detail: () => 'Your equity touched the drawdown floor.' },
+  drawdown: { name: 'Trailing max drawdown', detail: () => 'You fell too far from your best closing balance. That is the DD bar.' },
   flatAtBell: { name: 'Held past the bell', detail: () => 'You were still holding a position when the market closed.' },
   target: { name: 'Profit target not reached', detail: (r) => `The eval ended after ${r.evalDays} days without reaching the target.` },
   minDays: { name: 'Minimum trading days', detail: (r) => `You need at least ${r.minTradingDays} days with a trade.` },
