@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson, targetNote, readyToPass } from '../js/rules.js';
+import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson, targetNote, readyToPass, skipStop } from '../js/rules.js';
 import { TIER1, TIER2, TIER3 } from '../js/config.js';
 
 test('fills: add, reduce, reverse', () => {
@@ -125,6 +125,16 @@ test('target met: the desk says what is left to do', () => {
   assert.equal(targetNote(run, { ...day, qty: 5 }, TIER1), null);          // still in a trade
   assert.equal(targetNote(run, { ...day, realized: -200 }, TIER1), null);  // back under the target
   assert.equal(targetNote({ ...run, funded: { week: 1 } }, day, TIER1), null);
+});
+
+test('skip ahead: stops before the next headline, then at the bell', () => {
+  const stop = (elapsed, times) => skipStop(elapsed, times, 180000, 5000, 3000);
+  assert.equal(stop(0, [40000, 90000]), 35000);
+  assert.equal(stop(40000, [40000, 90000]), 85000);  // that headline just landed
+  assert.equal(stop(32001, [40000, 90000]), null);   // too close to be worth a skip
+  assert.equal(stop(37000, [40000, 90000]), null);   // never past a headline
+  assert.equal(stop(100000, [40000, 90000]), 180000);
+  assert.equal(stop(178000, [40000]), null);
 });
 
 test('fired: the card says what would have helped', () => {
