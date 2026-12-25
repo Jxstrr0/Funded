@@ -1,8 +1,8 @@
 // Boot, intro, and the game state machine.
-import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, FEEL } from './config.js';
+import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, FEEL, SKIP } from './config.js';
 import * as fx from './fx.js';
 import { generateDay, candlesUpTo, hashSeed, bookAt, haltAt } from './engine.js';
-import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, targetNote, readyToPass, fundedRules, startFunded } from './rules.js';
+import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, targetNote, readyToPass, skipStop, fundedRules, startFunded } from './rules.js';
 import { edgeById, mandateById, careerOf, openDraft, draftOffer, rerollDraft, rerollsAllowed, takeEdge, headStart, repMultiplier, unlockedOf } from './edges.js';
 import { quoteAt, bs } from './options.js';
 import { loadMeta, saveMeta, reputationFor, buyPerk, canBuy, recordDay, recordEdge, recordEval, recordCareer, favouriteEdge, recordPayout, recordDaily, achievementsFor, grantAchievements } from './meta.js';
@@ -85,6 +85,7 @@ const S = {
   later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
   filledAt: 0,        // when the last order filled (CLOSE DAY ignores a double tap)
+  skipTo: null,       // SKIP AHEAD: the fast clock stops here (ms of the day), null = normal speed
   label: '',          // the day shown on the top monitor
   note: null,         // "target met" line on the desk, read out once when it changes
   tgtMet: false,      // target meter already full (for the one-time pop)
@@ -109,6 +110,15 @@ const tierOf = (run) => (Object.hasOwn(TIERS, run?.tier ?? '') ? TIERS[run.tier]
 const flatLabel = () => (RULES.option ? 'CLOSE' : RULES.noFlatten ? 'NO FLAT' : 'FLATTEN');
 /** The day can end now with a pass: the FLATTEN button, no use while flat, becomes CLOSE DAY. */
 const canCloseDay = () => !S.tutorial && (S.phase === 'running' || S.phase === 'paused') && readyToPass(S.run, S.day, RULES);
+/** SKIP AHEAD takes the same button while flat: where the skip would stop, or null. Not with Blind News, where stopping would give the time away. */
+function skipTarget() {
+  if (S.phase !== 'running' || S.tutorial || S.day.qty || RULES.blindNews) return null;
+  if (performance.now() - S.filledAt < FEEL.closeDayGuardMs) return null; // a double tap on FLATTEN isn't a SKIP AHEAD
+  const real = 1000 / clockScale();
+  const wire = has('newswire') ? PERKS.find((p) => p.id === 'newswire').leadSeconds * 1000 : 0;
+  const times = S.market.news.filter((n) => !n.reopen || S.halted).map((n) => n.tick * TICK_MS);
+  return skipStop(S.elapsed, times, DAY_MS, SKIP.leadSeconds * real + wire, SKIP.minSeconds * real);
+}
 
 /** Switch the active tier's rules (with the run's perks) and its size buttons. */
 function useRules(rules) {
@@ -211,7 +221,8 @@ function render() {
   const note = S.phase === 'running' && !S.tutorial ? targetNote(S.run, S.day, RULES) : null;
   ui.renderDesk(snap, S.day, S.sizeIndex, m, note);
   const closable = canCloseDay();
-  ui.setFlatButton(closable ? 'CLOSE DAY' : flatLabel(), closable);
+  const skipping = S.skipTo != null;
+  ui.setFlatButton(closable ? 'CLOSE DAY' : skipping ? 'STOP SKIP' : skipTarget() != null ? 'SKIP AHEAD' : flatLabel(), closable || skipping);
   if (note && note !== S.note) ui.announce(`Target met: ${note}`);
   S.note = note;
   S.meterUsed = Math.max(snap.lossUsed, snap.ddUsed);
@@ -316,6 +327,7 @@ function tradeOption(right) {
 
 function flatten() {
   if (S.phase === 'running' && canCloseDay()) return closeDayEarly();
+  if (S.phase === 'running' && (S.skipTo != null || skipTarget() != null)) return toggleSkip();
   if (S.phase !== 'running' || S.day.qty === 0 || !allowed('flat')) return;
   if (S.halted) { sfx.denied(); ui.flashDenied('HALTED'); setTimeout(() => (S.dirty = true), 950); return; }
   if (RULES.noFlatten && !(RULES.option && bellLeft() <= SESSION.bellWarningSeconds)) {
@@ -341,7 +353,15 @@ function closeDayEarly() {
   closingBell();
 }
 
+/** SKIP AHEAD, or back to normal speed. */
+function toggleSkip() {
+  S.skipTo = S.skipTo == null ? skipTarget() : null;
+  S.dirty = true;
+  ui.announce(S.skipTo == null ? 'Normal speed.' : 'Skipping ahead.');
+}
+
 function fill(delta, p, dir = 0) {
+  S.skipTo = null; // a trade always runs at normal speed
   S.filledAt = performance.now();
   const r = applyFill(S.day.qty, S.day.avg, delta, p, S.day.mult ?? 1);
   fx.fillFlash(dir);
@@ -447,11 +467,15 @@ function processTick(i) {
   return true;
 }
 
+/** The order buttons for the desk as it stands: a locked desk can only skip ahead. */
+const enableTrading = () => ui.setTradingEnabled(!S.halted && !S.day.locked, !S.halted);
+
 /** A halt starts (h) or ends (null): the order buttons go dead while it lasts. */
 function setHalted(h) {
   S.halted = !!h;
-  if (S.phase === 'running') ui.setTradingEnabled(!S.halted && !S.day.locked);
+  if (S.phase === 'running') enableTrading();
   if (h) {
+    S.skipTo = null;
     ui.showNotice(`TRADING HALTED · reopens ${ui.clockText(SESSION.marketOpenMinute + Math.ceil(h.to / SESSION.ticksPerCandle) * SESSION.candleMinutes)}`);
     fx.buzz([20, 30, 20]);
   }
@@ -515,7 +539,7 @@ function useMulligan(rule) {
   }
   S.run = applyMulligan(S.run, S.day.startBalance + S.day.realized, RULES);
   S.day.locked = true;
-  ui.setTradingEnabled(false);
+  enableTrading();
   ui.shake();
   fx.screenFlash('bell');
   fx.buzz([30, 40, 30]);
@@ -540,7 +564,11 @@ function frame(now) {
   if (S.prevNow == null) S.prevNow = now;
   const dt = (Math.min(now - S.prevNow, SESSION.maxFrameMs) * SPEED) / clockScale();
   S.prevNow = now;
-  S.elapsed = Math.min(DAY_MS, S.elapsed + dt);
+  if (S.skipTo == null) S.elapsed = Math.min(DAY_MS, S.elapsed + dt);
+  else {
+    S.elapsed = Math.min(S.skipTo, S.elapsed + dt * SKIP.speed);
+    if (S.elapsed >= S.skipTo) { S.skipTo = null; S.dirty = true; }
+  }
   fx.setTimeOfDay(S.elapsed / DAY_MS);
 
   const target = Math.min(N_TICKS - 1, Math.floor(S.elapsed / TICK_MS));
@@ -577,7 +605,7 @@ function frame(now) {
   const left = bellLeft();
   if (left <= SESSION.bellWarningSeconds && left > 0) {
     ui.setBell(left, S.day.qty !== 0, RULES.option ? 'CLOSE' : RULES.noFlatten ? 'CLOSE OUT' : 'FLATTEN');
-    if (left !== S.lastWarnSec) { S.lastWarnSec = left; sfx.warn(S.day.qty !== 0); }
+    if (left !== S.lastWarnSec) { S.lastWarnSec = left; if (S.skipTo == null) sfx.warn(S.day.qty !== 0); }
   }
 
   if (S.dirty) { render(); persist(); }
@@ -591,6 +619,7 @@ function frame(now) {
 function pause() {
   if (S.phase !== 'running') return;
   S.phase = 'paused';
+  if (S.skipTo != null) { S.skipTo = null; render(); }
   ui.setPaused(true);
   ui.setTradingEnabled(false);
   fx.danger(false);
@@ -607,7 +636,7 @@ function resume() {
   S.prevNow = null;
   S.newsIn = null; // a reload cleared the banner: count from here
   ui.setPaused(false);
-  ui.setTradingEnabled(!S.day.locked && !S.halted);
+  enableTrading();
   setScene('day');
 }
 
@@ -839,7 +868,7 @@ function firstDayCard(eyebrow) {
     ['Fired if you lose', `${ui.money(RULES.dailyLossLimit)} in a day`, 'down'],
     ['Fired if you hold', 'past the 16:00 bell', 'down'],
   ])}
-    <p class="lesson"><b>A first plan:</b> stay on ${ui.esc(RULES.sizes[0].label)}. Wait for a ◆, trade the way the news goes, then tap <b>FLATTEN</b> after a few seconds. Size up once it's working.</p>
+    <p class="lesson"><b>A first plan:</b> stay on ${ui.esc(RULES.sizes[0].label)}. Wait for a ◆, trade the way the news goes, then tap <b>FLATTEN</b> after a few seconds. Size up once it's working. Nothing happening? <b>SKIP AHEAD</b> runs the clock to the next ◆.</p>
     <button class="cta" data-action="go">Open the market</button>
   `, { go: beginDay });
 }
@@ -1566,7 +1595,7 @@ function settingsCard(back) {
     ${fold('sound', 'Sound', AUDIO_CHOICES.find((a) => a[0] === mode)[1], `<div class="cta-row" role="radiogroup" aria-label="Sound">${AUDIO_CHOICES.map(([k, n]) =>
       `<button class="cta ${k === mode ? '' : 'ghost'} small" role="radio" aria-checked="${k === mode}" data-action="snd_${k}">${n}</button>`).join('')}</div>
       <p class="fine">Music plays on the title and between days.</p>`)}
-    ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">Tap BUY, SELL and FLATTEN on the bottom monitor. Pause is in the corner of the top one.</p>
+    ${fold('controls', 'Controls', touch ? 'tap to trade' : 'B · S · F · 1–3 · P · M', `<p class="fine">Tap BUY, SELL and FLATTEN on the bottom monitor. With nothing held and a long wait ahead, FLATTEN turns into SKIP AHEAD, which runs the clock faster until just before the next headline. Pause is in the corner of the top one.</p>
       <p class="fine keys">Keyboard: B buy · S sell · F flatten · 1–3 size · P or Space pause · M sound.</p>`)}
     ${fold('help', 'Help and about', 'guides, the studio', `<button class="cta ghost" data-action="guides">Guides</button>
       <a class="hub" href="${ui.esc(STUDIO.hubUrl)}">${ui.esc(STUDIO.hubLabel)}</a>${playCountsBlock()}

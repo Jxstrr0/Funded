@@ -232,6 +232,16 @@ export function targetNote(run, day, rules = TIER1) {
 }
 
 /**
+ * SKIP AHEAD: when the fast clock should stop, in ms of the day, or null when the wait is too
+ * short to skip. That's `lead` ms before the next headline in `times`, or the bell after the last.
+ */
+export function skipStop(elapsed, times, bell, lead, min) {
+  const next = times.find((t) => t > elapsed);
+  const stop = next == null ? bell : next - lead;
+  return stop - elapsed >= min ? stop : null;
+}
+
+/**
  * Close the day after the bell. Assumes the position is flat (else the caller
  * fires the player for flatAtBell). Returns the updated run and an outcome:
  * 'next' | 'pass' | 'failTarget' | 'failMinDays'.

@@ -122,10 +122,10 @@ export function setActionLabels([buy, sell, flat]) {
   el.flat.textContent = flat;
 }
 
-/** The third order button: its label, and lit while it ends the day with a pass. */
-export function setFlatButton(text, closes) {
+/** The third order button: its label, and lit while it ends the day with a pass or stops a skip. */
+export function setFlatButton(text, lit) {
   if (el.flat.textContent !== text) el.flat.textContent = text;
-  el.flat.classList.toggle('closes', closes);
+  el.flat.classList.toggle('lit', lit);
 }
 
 function press(btn) {
@@ -336,8 +336,9 @@ export function renderDesk(snap, day, sizeIndex, mark = null, note = null) {
   [...el.sizes.children].forEach((b, i) => b.setAttribute('aria-checked', String(i === sizeIndex)));
 }
 
-export function setTradingEnabled(on) {
-  for (const b of [el.buy, el.sell, el.flat]) b.disabled = !on;
+export function setTradingEnabled(on, flat = on) { // a locked desk keeps the third button, for SKIP AHEAD
+  for (const b of [el.buy, el.sell]) b.disabled = !on;
+  el.flat.disabled = !flat;
 }
 
 let deniedUntil = 0;

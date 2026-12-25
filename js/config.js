@@ -117,7 +117,7 @@ export const TIERS = { tier1: TIER1, tier2: TIER2, tier3: TIER3 };
 // It shows small on the title screen, and when it changes on main,
 // .github/workflows/publish-release.yml publishes a GitHub Release, which is
 // where longlight.games reads this game's version and "what's new" line.
-export const VERSION = '0.16.1.0';
+export const VERSION = '0.16.2.0';
 
 // Studio links and shared art.
 export const STUDIO = {
@@ -481,6 +481,14 @@ export const TUTORIAL = {
   bankedMs: 900,           // a beat to see the money land
   slideMs: 4500,           // ...and the second, as the bad news slides
   doneMs: 900,             // from the last FLATTEN to the closing bell
+};
+
+// SKIP AHEAD: with no position, the FLATTEN button runs the clock faster through a quiet wait.
+// Only the clock changes, never the prices, so a skipped day is the same day.
+export const SKIP = {
+  speed: 10,        // times normal speed
+  leadSeconds: 5,   // back to normal speed this long before a marked headline
+  minSeconds: 3,    // not offered for less than this
 };
 
 // Feel: how hard the big moments land (js/fx.js, js/audio.js). Never changes the trading.
