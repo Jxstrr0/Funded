@@ -93,7 +93,7 @@ Breaking any rule ends the run immediately with a "You're fired" screen naming t
 - **Buying power = 3.33x the day's starting balance** ($83,250 on day 1 of Tier 1). Keep the multiplier in the config.
 - Size buttons: **25% / 50% / Max** of buying power, converted to whole shares at the current price (round down).
 - The net position can never exceed buying power. A press that would go over fills only up to the cap.
-- Buttons: **BUY**, **SELL** (short allowed), **FLATTEN**. Selling more than the long position reverses to short, and the same in the other direction.
+- Buttons: **BUY**, **SELL** (short allowed), **FLATTEN**. Selling more than the long position reverses to short, and the same in the other direction. A SELL of about the size you hold (within 10%) closes it exactly, with no shares left over (Kelbo, 25 December 2026; shares only).
 - Show one net position (long or short, size, average price, open P&L).
 - For tuning: at Max size, the daily loss limit is hit by an adverse move of about 0.9%.
 

@@ -20,9 +20,25 @@ test('buying power is 3.33x and caps the net position', () => {
   assert.equal(orderDelta(day, 1, 1, 100), 832);
   day.qty = 800;
   assert.equal(orderDelta(day, 1, 0.25, 100), 32);  // only up to the cap
-  assert.equal(orderDelta(day, -1, 1, 100), -832); // Max sell: long 800 -> short 32
+  day.qty = 208;
+  assert.equal(orderDelta(day, -1, 1, 100), -832); // Max sell: long 208 -> short 624
   day.qty = -800;
   assert.equal(orderDelta(day, -1, 1, 100), -32); // short side capped too
+});
+
+test('the same size the other way closes the position exactly', () => {
+  const day = newDay(newRun());
+  day.qty = orderDelta(day, 1, 0.25, 100); // 208 shares
+  assert.equal(orderDelta(day, -1, 0.25, 99), -208);   // the price fell: 210 would leave short 2
+  assert.equal(orderDelta(day, -1, 0.25, 101), -208);  // it rose: 206 would leave long 2
+  assert.equal(orderDelta(day, -1, 0.5, 100), -416);   // a bigger size still reverses
+  assert.equal(orderDelta(day, 1, 0.25, 100), 208);    // the same way still adds
+  day.qty = -208;
+  assert.equal(orderDelta(day, 1, 0.25, 101), 208);
+  day.qty = 832;
+  assert.equal(orderDelta(day, -1, 0.25, 100), -208);  // a smaller size still trims
+  // Futures trade whole contracts, so MAX against 5 still flips you.
+  assert.equal(orderDelta({ ...newDay(newRun(TIER2), TIER2), qty: 5 }, -1, TIER2.sizes[2], 1000), -6);
 });
 
 test('max position: ~0.9% adverse move hits the daily loss limit', () => {
@@ -120,9 +136,6 @@ test('fired: the card says what would have helped', () => {
   assert.match(firedLesson('dailyLoss', { ...base, qty: 0, avg: 0 }, 100, TIER1), /small losses/);
   assert.match(firedLesson('flatAtBell', max, px, TIER1), /FLATTEN/);
   assert.match(firedLesson('flatAtBell', max, px, TIER3), /CLOSE/);
-  // Shares left over by a SELL that didn't quite close the BUY: say so.
-  assert.match(firedLesson('flatAtBell', { ...max, qty: 1 }, px, TIER1), /^You still held 1 share\. SELL rarely .* FLATTEN always does/);
-  assert.match(firedLesson('flatAtBell', { ...max, qty: -3 }, px, TIER1), /^You still held 3 shares\. BUY rarely/);
   // Futures count contracts; options, puts against good news.
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER2, 1), TIER2), qty: 6, avg: 1000, tick: 9 }, 994, TIER2), /6x .* At 1 contract, .* \$300, not \$1,800/);
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER3, 1), TIER3), qty: 17, avg: 2, right: 'P', tick: 9, fills: [{ tick: 1 }] }, 0.2, TIER3, { news: [{ tick: 5, dir: 1 }] }), /^The news went against you\. You held 4x/);

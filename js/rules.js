@@ -1,5 +1,5 @@
 // Firm rules and account maths. Pure: no DOM, no timers.
-import { TIER1, PERKS, EDGES, MANDATES, FUNDED } from './config.js';
+import { TIER1, PERKS, EDGES, MANDATES, FUNDED, CLOSE_SLACK } from './config.js';
 
 const edgeById = (id) => EDGES.find((e) => e.id === id);
 
@@ -75,16 +75,7 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
  * position was held at; `news` the day's headlines.
  */
 export function firedLesson(rule, day, price, rules, { news = [], ticksPerCandle = 24 } = {}) {
-  const s = rules.sizes[0]; // the tier's smallest size
-  const unit = s.contracts ?? Math.floor((s.share * (rules.option ? rules.option.premiumBudget : day.buyingPower)) / (day.avg * (day.mult ?? 1)));
-  if (rule === 'flatAtBell') {
-    const n = Math.abs(day.qty);
-    // Shares only: the price moves between a BUY and a SELL, so the same size rarely sells the same number.
-    if (!rules.option && !rules.contract && n && n < unit / 2) {
-      return `You still held ${n.toLocaleString('en-US')} share${n > 1 ? 's' : ''}. ${day.qty > 0 ? 'SELL' : 'BUY'} rarely closes a trade exactly. FLATTEN always does.`;
-    }
-    return `Win or lose, tap ${rules.option ? 'CLOSE' : 'FLATTEN'} before the bell countdown runs out.`;
-  }
+  if (rule === 'flatAtBell') return `Win or lose, tap ${rules.option ? 'CLOSE' : 'FLATTEN'} before the bell countdown runs out.`;
   const lost = -openPnl(day, price);
   if (!day.qty || lost <= 0) return 'Several small losses add up. After two bad trades, sit out until the next headline.';
   const usd = (v) => `$${Math.round(v).toLocaleString('en-US')}`;
@@ -93,7 +84,9 @@ export function firedLesson(rule, day, price, rules, { news = [], ticksPerCandle
   const opened = (day.fills || []).at(-1)?.tick ?? 0;
   const hit = news.some((n) => n.dir === -dir && n.tick > opened && n.tick <= day.tick && day.tick - n.tick <= 5 * ticksPerCandle);
   const lead = hit ? 'The news went against you. ' : '';
-  // The same loss at the smallest size.
+  // The same loss at the tier's smallest size.
+  const s = rules.sizes[0];
+  const unit = s.contracts ?? Math.floor((s.share * (rules.option ? rules.option.premiumBudget : day.buyingPower)) / (day.avg * (day.mult ?? 1)));
   const times = Math.abs(day.qty) / Math.max(1, unit);
   if (times >= 1.5) return `${lead}You held ${Math.round(times)}x the smallest size. At ${s.label}${s.contracts ? ' contract' : ''}, the trade that got you would have cost ${usd(lost / times)}, not ${usd(lost)}.`;
   return `${lead}The trade that got you was down ${usd(lost)}. Getting out sooner costs less than waiting for it to come back.`;
@@ -166,13 +159,17 @@ export function maxShares(day, price) {
 /**
  * Signed share delta for a BUY (side=+1) or SELL (side=-1) press at a size share.
  * Never lets the net position exceed buying power; a press that would go over
- * fills only up to the cap.
+ * fills only up to the cap. Shares: a press the other way that is about the size
+ * of the position closes it exactly, so the price moving in between doesn't
+ * leave a share or two behind. A clearly bigger one still reverses.
  */
 export function orderDelta(day, side, size, price) {
   const cap = maxShares(day, price);
   // `size` is a share of buying power (number or {share}), or {contracts} for futures.
   const share = typeof size === 'number' ? size : size.share;
   const want = size.contracts ?? (day.maxContracts ? Math.floor(share * cap) : Math.floor((share * day.buyingPower) / price));
+  const held = Math.abs(day.qty);
+  if (!day.maxContracts && side === -Math.sign(day.qty) && Math.abs(want - held) <= held * CLOSE_SLACK) return -day.qty;
   const room = side > 0 ? cap - day.qty : cap + day.qty;
   return side * Math.max(0, Math.min(want, room));
 }
