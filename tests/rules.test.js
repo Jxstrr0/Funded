@@ -107,6 +107,9 @@ test('fired: the card says what would have helped', () => {
   assert.match(firedLesson('dailyLoss', { ...base, qty: 0, avg: 0 }, 100, TIER1), /small losses/);
   assert.match(firedLesson('flatAtBell', max, px, TIER1), /FLATTEN/);
   assert.match(firedLesson('flatAtBell', max, px, TIER3), /CLOSE/);
+  // Shares left over by a SELL that didn't quite close the BUY: say so.
+  assert.match(firedLesson('flatAtBell', { ...max, qty: 1 }, px, TIER1), /^You still held 1 share\. SELL rarely .* FLATTEN always does/);
+  assert.match(firedLesson('flatAtBell', { ...max, qty: -3 }, px, TIER1), /^You still held 3 shares\. BUY rarely/);
   // Futures count contracts; options, puts against good news.
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER2, 1), TIER2), qty: 6, avg: 1000, tick: 9 }, 994, TIER2), /6x .* At 1 contract, .* \$300, not \$1,800/);
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER3, 1), TIER3), qty: 17, avg: 2, right: 'P', tick: 9, fills: [{ tick: 1 }] }, 0.2, TIER3, { news: [{ tick: 5, dir: 1 }] }), /^The news went against you\. You held 4x/);
