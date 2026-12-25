@@ -2,7 +2,7 @@
 import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, FEEL } from './config.js';
 import * as fx from './fx.js';
 import { generateDay, candlesUpTo, hashSeed, bookAt, haltAt } from './engine.js';
-import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, targetNote, fundedRules, startFunded } from './rules.js';
+import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, targetNote, readyToPass, fundedRules, startFunded } from './rules.js';
 import { edgeById, mandateById, careerOf, openDraft, draftOffer, rerollDraft, rerollsAllowed, takeEdge, headStart, repMultiplier, unlockedOf } from './edges.js';
 import { quoteAt, bs } from './options.js';
 import { loadMeta, saveMeta, reputationFor, buyPerk, canBuy, recordDay, recordEdge, recordEval, recordCareer, favouriteEdge, recordPayout, recordDaily, achievementsFor, grantAchievements } from './meta.js';
@@ -84,6 +84,7 @@ const S = {
   allow: null,        // tutorial: allowed actions, null = all
   later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
+  filledAt: 0,        // when the last order filled (CLOSE DAY ignores a double tap)
   label: '',          // the day shown on the top monitor
   note: null,         // "target met" line on the desk, read out once when it changes
   tgtMet: false,      // target meter already full (for the one-time pop)
@@ -105,11 +106,15 @@ const hasEdge = (id) => !S.tutorial && !!S.run?.edges?.includes(id);
 let chart;
 const tierOf = (run) => (Object.hasOwn(TIERS, run?.tier ?? '') ? TIERS[run.tier] : TIER1);
 
+const flatLabel = () => (RULES.option ? 'CLOSE' : RULES.noFlatten ? 'NO FLAT' : 'FLATTEN');
+/** The day can end now with a pass: the FLATTEN button, no use while flat, becomes CLOSE DAY. */
+const canCloseDay = () => !S.tutorial && (S.phase === 'running' || S.phase === 'paused') && readyToPass(S.run, S.day, RULES);
+
 /** Switch the active tier's rules (with the run's perks) and its size buttons. */
 function useRules(rules) {
   RULES = rules;
   ui.setSizes(RULES.sizes, RULES.option ? 'premium budget' : 'buying power');
-  ui.setActionLabels(RULES.option ? ['CALL', 'PUT', 'CLOSE'] : ['BUY', 'SELL', RULES.noFlatten ? 'NO FLAT' : 'FLATTEN']);
+  ui.setActionLabels(RULES.option ? ['CALL', 'PUT', flatLabel()] : ['BUY', 'SELL', flatLabel()]);
   S.sizeIndex = Math.min(S.sizeIndex, RULES.sizes.length - 1);
   if (!RULES.option) ui.renderOptions(null);
   showDesk();
@@ -205,6 +210,8 @@ function render() {
   const snap = snapshot(S.run, S.day, m, RULES);
   const note = S.phase === 'running' && !S.tutorial ? targetNote(S.run, S.day, RULES) : null;
   ui.renderDesk(snap, S.day, S.sizeIndex, m, note);
+  const closable = canCloseDay();
+  ui.setFlatButton(closable ? 'CLOSE DAY' : flatLabel(), closable);
   if (note && note !== S.note) ui.announce(`Target met: ${note}`);
   S.note = note;
   S.meterUsed = Math.max(snap.lossUsed, snap.ddUsed);
@@ -308,6 +315,7 @@ function tradeOption(right) {
 }
 
 function flatten() {
+  if (S.phase === 'running' && canCloseDay()) return closeDayEarly();
   if (S.phase !== 'running' || S.day.qty === 0 || !allowed('flat')) return;
   if (S.halted) { sfx.denied(); ui.flashDenied('HALTED'); setTimeout(() => (S.dirty = true), 950); return; }
   if (RULES.noFlatten && !(RULES.option && bellLeft() <= SESSION.bellWarningSeconds)) {
@@ -321,7 +329,20 @@ function flatten() {
   S.tutorial?.onTrade('flat');
 }
 
+/** Jump to 16:00 with the pass in hand. The rest of the day fills in for the review; nothing is held, so nothing changes. */
+function closeDayEarly() {
+  if (performance.now() - S.filledAt < FEEL.closeDayGuardMs) return; // a double tap on FLATTEN isn't a CLOSE DAY
+  S.day.tick = N_TICKS - 1;
+  S.elapsed = DAY_MS;
+  for (const n of S.market.news) S.revealed.add(n.tick);
+  S.halted = false;
+  ui.hideNews();
+  render();
+  closingBell();
+}
+
 function fill(delta, p, dir = 0) {
+  S.filledAt = performance.now();
   const r = applyFill(S.day.qty, S.day.avg, delta, p, S.day.mult ?? 1);
   fx.fillFlash(dir);
   const closed = Math.abs(r.qty) < Math.abs(S.day.qty) || Math.sign(r.qty) !== Math.sign(S.day.qty);

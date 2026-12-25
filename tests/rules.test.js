@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson, targetNote } from '../js/rules.js';
+import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson, targetNote, readyToPass } from '../js/rules.js';
 import { TIER1, TIER2, TIER3 } from '../js/config.js';
 
 test('fills: add, reduce, reverse', () => {
@@ -113,10 +113,15 @@ test('target met: the desk says what is left to do', () => {
   const run = { ...newRun(TIER1, 1), balance: 26600, daysCounted: 2 };
   const day = newDay(run);
   assert.match(targetNote(run, day, TIER1), /trade once today/);
-  assert.match(targetNote(run, { ...day, trades: 2 }, TIER1), /stay flat to the bell and you pass/);
+  assert.match(targetNote(run, { ...day, trades: 2 }, TIER1), /close the day and you pass/);
   assert.equal(closeDay(run, { ...day, trades: 2 }, TIER1).outcome, 'pass');
   assert.match(targetNote({ ...run, daysCounted: 0 }, { ...day, trades: 2 }, TIER1), /2 more days to trade/);
   assert.match(targetNote({ ...run, daysCounted: 4 }, day, TIER1), /and you pass/);
+  // CLOSE DAY is offered exactly when closing now passes.
+  assert.equal(readyToPass(run, { ...day, trades: 2 }, TIER1), true);
+  assert.equal(readyToPass(run, day, TIER1), false);                       // today isn't traded yet
+  assert.equal(readyToPass(run, { ...day, trades: 1, qty: 5 }, TIER1), false);
+  assert.equal(readyToPass({ ...run, daily: { n: 1 } }, { ...day, trades: 2 }, TIER1), false);
   assert.equal(targetNote(run, { ...day, qty: 5 }, TIER1), null);          // still in a trade
   assert.equal(targetNote(run, { ...day, realized: -200 }, TIER1), null);  // back under the target
   assert.equal(targetNote({ ...run, funded: { week: 1 } }, day, TIER1), null);

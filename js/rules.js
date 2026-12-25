@@ -210,6 +210,13 @@ export function snapshot(run, day, price, rules = TIER1) {
   return { open, balance, equity, dayPnl, lossUsed, ddUsed, targetProgress, breach };
 }
 
+/** True once closing the day now would pass the eval: flat, target banked, enough days traded. */
+export function readyToPass(run, day, rules = TIER1) {
+  return !run.funded && !run.daily && day.qty === 0
+    && day.startBalance + day.realized >= rules.startBalance + rules.profitTarget
+    && run.daysCounted + (day.trades > 0 ? 1 : 0) >= rules.minTradingDays;
+}
+
 /**
  * What to do next once the target is banked and the player is flat, in a few
  * words for the position line. Null while there is still a target to make.
@@ -217,11 +224,11 @@ export function snapshot(run, day, price, rules = TIER1) {
 export function targetNote(run, day, rules = TIER1) {
   if (run.funded || run.daily || day.qty !== 0 || day.locked) return null;
   if (day.startBalance + day.realized < rules.startBalance + rules.profitTarget) return null;
+  if (readyToPass(run, day, rules)) return 'close the day and you pass';
   const left = rules.minTradingDays - run.daysCounted; // days still to count, today included
   if (left > 0 && !day.trades) return 'trade once today, so it counts';
   const after = left - 1;
-  if (after > 0) return `stay flat, ${after} more day${after > 1 ? 's' : ''} to trade`;
-  return 'stay flat to the bell and you pass';
+  return `stay flat, ${after} more day${after > 1 ? 's' : ''} to trade`;
 }
 
 /**
