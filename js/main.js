@@ -614,6 +614,19 @@ function newCareer() {
   mandateCard(new Set(meta.mandates || []));
 }
 
+/** New eval from the title with a career saved: say what it costs first. */
+function replaceCareer(run, go) {
+  const at = run.funded ? `Your funded account is in week ${run.funded.week}` : `Your ${tierOf(run).short} eval is on day ${run.day}`;
+  ui.showCard(`
+    <div class="eyebrow">New eval</div>
+    <h2>Give up this career?</h2>
+    <p>${ui.esc(at)}, with ${ui.money(run.balance)} in the account. A new eval starts over at Tier 1 and ends that one for good.</p>
+    <p>You keep your Rep and perks and lose your edges.</p>
+    <button class="cta" data-action="back">Keep my career</button>
+    <button class="cta ghost" data-action="go">Start over</button>
+  `, { back: title, go });
+}
+
 function mandateCard(picked) {
   const bonus = [...picked].reduce((s, id) => s + mandateById(id).repBonus, 0);
   const list = MANDATES.map((m) => {
@@ -1752,7 +1765,10 @@ function title() {
     </div>
   `, {
     settings: () => settingsCard(title),
-    start: () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); },
+    start: () => {
+      const go = () => { an.track('game_started', { how: fresh ? 'training' : 'new', first: firstVisit() }); return fresh ? intro(startTutorial) : newCareer(); };
+      return saved ? replaceCareer(saved.run, go) : go();
+    },
     cont: () => { an.track('game_started', { how: 'continue', first: false }); intro(() => resumeSaved(saved)); },
     daily: () => {
       if (dsaved) an.track('game_started', { how: 'daily_continue', first: false });
