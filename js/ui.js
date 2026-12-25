@@ -293,7 +293,7 @@ function setBalance(v) {
   balRaf = requestAnimationFrame(step);
 }
 
-export function renderDesk(snap, day, sizeIndex, mark = null) {
+export function renderDesk(snap, day, sizeIndex, mark = null, note = null) {
   setBalance(snap.balance);
   const dp = signed(snap.dayPnl);
   el.dayPnl.textContent = dp.text;
@@ -307,6 +307,8 @@ export function renderDesk(snap, day, sizeIndex, mark = null) {
     // keep a refusal message readable; the price ticks every ~0.1 s
   } else if (day.qty === 0 && day.locked) {
     el.pos.innerHTML = `<span class="side">DESK LOCKED</span><span class="muted">mulligan used</span>`;
+  } else if (note) {
+    el.pos.innerHTML = `<span class="side up">TARGET MET</span><span>${esc(note)}</span>`;
   } else if (day.qty === 0) {
     el.pos.innerHTML = `<span class="side muted">FLAT</span><span class="muted">no position</span>`;
   } else if (day.right) {

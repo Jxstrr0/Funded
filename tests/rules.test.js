@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson } from '../js/rules.js';
+import { applyFill, newRun, newDay, orderDelta, snapshot, closeDay, firedLesson, targetNote } from '../js/rules.js';
 import { TIER1, TIER2, TIER3 } from '../js/config.js';
 
 test('fills: add, reduce, reverse', () => {
@@ -91,6 +91,19 @@ test('futures: whole contracts, fixed cap, $ per point', async () => {
   // Mulligan room scales with the tier's daily limit.
   const m = applyMulligan({ ...run, mulligans: 1 }, 46500, TIER2);
   assert.equal(m.floor, 46500 - TIER2.dailyLossLimit);
+});
+
+test('target met: the desk says what is left to do', () => {
+  const run = { ...newRun(TIER1, 1), balance: 26600, daysCounted: 2 };
+  const day = newDay(run);
+  assert.match(targetNote(run, day, TIER1), /trade once today/);
+  assert.match(targetNote(run, { ...day, trades: 2 }, TIER1), /stay flat to the bell and you pass/);
+  assert.equal(closeDay(run, { ...day, trades: 2 }, TIER1).outcome, 'pass');
+  assert.match(targetNote({ ...run, daysCounted: 0 }, { ...day, trades: 2 }, TIER1), /2 more days to trade/);
+  assert.match(targetNote({ ...run, daysCounted: 4 }, day, TIER1), /and you pass/);
+  assert.equal(targetNote(run, { ...day, qty: 5 }, TIER1), null);          // still in a trade
+  assert.equal(targetNote(run, { ...day, realized: -200 }, TIER1), null);  // back under the target
+  assert.equal(targetNote({ ...run, funded: { week: 1 } }, day, TIER1), null);
 });
 
 test('fired: the card says what would have helped', () => {

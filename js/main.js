@@ -2,7 +2,7 @@
 import { TIER1, TIER2, TIER3, TIERS, SESSION, PERKS, TUTORIAL, STUDIO, VERSION, EDGES, MANDATES, REGIME_TEXT, ENGINE, WEATHER, EDGE_PROPS, CLICKER, REPUTATION, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, FEEL } from './config.js';
 import * as fx from './fx.js';
 import { generateDay, candlesUpTo, hashSeed, bookAt, haltAt } from './engine.js';
-import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, fundedRules, startFunded } from './rules.js';
+import { newRun, newDay, applyFill, orderDelta, optionOrder, snapshot, closeDay, RULE_TEXT, firedLesson, effectiveRules, applyMulligan, openPnl, targetNote, fundedRules, startFunded } from './rules.js';
 import { edgeById, mandateById, careerOf, openDraft, draftOffer, rerollDraft, rerollsAllowed, takeEdge, headStart, repMultiplier, unlockedOf } from './edges.js';
 import { quoteAt, bs } from './options.js';
 import { loadMeta, saveMeta, reputationFor, buyPerk, canBuy, recordDay, recordEdge, recordEval, recordCareer, favouriteEdge, recordPayout, recordDaily, achievementsFor, grantAchievements } from './meta.js';
@@ -84,6 +84,7 @@ const S = {
   allow: null,        // tutorial: allowed actions, null = all
   later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
+  note: null,         // "target met" line on the desk, read out once when it changes
   tgtMet: false,      // target meter already full (for the one-time pop)
   tape: [],           // Rewind edge: recent day snapshots [{elapsed, day, revealed}]
   hinted: 0,          // Tape Reader: news markers already showing their direction
@@ -195,7 +196,10 @@ function render() {
   ui.renderL2(has('level2') && S.day.tick >= 0 ? bookAt(S.market, S.day.tick) : null);
   const m = mark();
   const snap = snapshot(S.run, S.day, m, RULES);
-  ui.renderDesk(snap, S.day, S.sizeIndex, m);
+  const note = S.phase === 'running' && !S.tutorial ? targetNote(S.run, S.day, RULES) : null;
+  ui.renderDesk(snap, S.day, S.sizeIndex, m, note);
+  if (note && note !== S.note) ui.announce(`Target met: ${note}`);
+  S.note = note;
   S.meterUsed = Math.max(snap.lossUsed, snap.ddUsed);
   const hot = S.phase === 'running' && !S.tutorial && S.meterUsed >= FEEL.heartFrom;
   fx.danger(hot);

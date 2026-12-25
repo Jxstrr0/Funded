@@ -214,6 +214,20 @@ export function snapshot(run, day, price, rules = TIER1) {
 }
 
 /**
+ * What to do next once the target is banked and the player is flat, in a few
+ * words for the position line. Null while there is still a target to make.
+ */
+export function targetNote(run, day, rules = TIER1) {
+  if (run.funded || run.daily || day.qty !== 0 || day.locked) return null;
+  if (day.startBalance + day.realized < rules.startBalance + rules.profitTarget) return null;
+  const left = rules.minTradingDays - run.daysCounted; // days still to count, today included
+  if (left > 0 && !day.trades) return 'trade once today, so it counts';
+  const after = left - 1;
+  if (after > 0) return `stay flat, ${after} more day${after > 1 ? 's' : ''} to trade`;
+  return 'stay flat to the bell and you pass';
+}
+
+/**
  * Close the day after the bell. Assumes the position is flat (else the caller
  * fires the player for flatAtBell). Returns the updated run and an outcome:
  * 'next' | 'pass' | 'failTarget' | 'failMinDays'.
