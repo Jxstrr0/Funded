@@ -499,6 +499,7 @@ export const FEEL = {
   heartFrom: 0.8,          // a rule meter this full starts the heartbeat...
   heartMs: [950, 380],     // ...beating this often, down to this often at 100%
   closeDayGuardMs: 800,    // CLOSE DAY ignores a tap this soon after an order, so a double tap on FLATTEN can't end the day
+  openGuardMs: 350,        // orders wait this long after a card opens the desk, so a double tap on its button doesn't trade
   closeQuiet: 0.03,        // a close smaller than this share of the daily limit gets no extra sound
   closeBig: 0.4,           // ...and one this big also flashes the monitors
   bellHoldMs: 800,         // the closing bell rings out before the results card

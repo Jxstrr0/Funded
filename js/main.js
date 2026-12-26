@@ -84,6 +84,7 @@ const S = {
   allow: null,        // tutorial: allowed actions, null = all
   later: null,        // tutorial: { at, fn }, run when the session clock gets there
   wired: new Set(),   // Newswire: headlines already announced early
+  openedAt: -1e9,     // when a card's button last opened the desk (orders ignore a double tap on it)
   filledAt: 0,        // when the last order filled (CLOSE DAY ignores a double tap)
   skipTo: null,       // SKIP AHEAD: the fast clock stops here (ms of the day), null = normal speed
   label: '',          // the day shown on the top monitor
@@ -300,8 +301,11 @@ function resumeSaved(data) {
 
 // ---------- orders ----------
 
+/** The second tap of a double tap on the card that opened the desk: not an order. */
+const tooSoon = () => performance.now() - S.openedAt < FEEL.openGuardMs;
+
 function trade(side) {
-  if (S.phase !== 'running' || !allowed(side > 0 ? 'buy' : 'sell')) return;
+  if (S.phase !== 'running' || tooSoon() || !allowed(side > 0 ? 'buy' : 'sell')) return;
   if (S.day.locked) { sfx.denied(); ui.flashDenied('DESK LOCKED'); return; }
   if (S.halted) { sfx.denied(); ui.flashDenied('HALTED'); return; }
   if (RULES.option) return tradeOption(side > 0 ? 'C' : 'P');
@@ -326,6 +330,7 @@ function tradeOption(right) {
 }
 
 function flatten() {
+  if (tooSoon()) return;
   if (S.phase === 'running' && canCloseDay()) return closeDayEarly();
   if (S.phase === 'running' && (S.skipTo != null || skipTarget() != null)) return toggleSkip();
   if (S.phase !== 'running' || S.day.qty === 0 || !allowed('flat')) return;
@@ -630,7 +635,7 @@ function pause() {
 
 function resume() {
   if (S.phase !== 'paused') return;
-  if (pauseUp) { pauseUp = false; ui.hideCard(); }
+  if (pauseUp) { pauseUp = false; ui.hideCard(); S.openedAt = performance.now(); }
   unlockAudio();
   S.phase = 'running';
   S.prevNow = null;
@@ -876,6 +881,7 @@ function firstDayCard(eyebrow) {
 function beginDay() {
   unlockAudio();
   ui.hideCard();
+  S.openedAt = performance.now();
   S.day.tick = -1;
   processTick(0);
   S.phase = 'running';

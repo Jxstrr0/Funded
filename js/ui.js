@@ -74,7 +74,12 @@ export function initUI(handlers) {
   bind(el.sell, handlers.onSell);
   bind(el.flat, handlers.onFlat);
 
-  el.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); handlers.onPause(); });
+  // The day pauses as the finger lands, and on a short screen the card opens under it: lifting
+  // that finger must not press the card's button. The next touch (or a key) counts again.
+  let landed = false;
+  window.addEventListener('pointerdown', () => { landed = false; }, true);
+  el.cardLayer.addEventListener('click', (e) => { if (landed && e.detail) { landed = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  el.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); landed = true; handlers.onPause(); });
   el.paused.addEventListener('pointerdown', (e) => { e.preventDefault(); handlers.onResume(); });
   const onEnter = (node, fn) => node.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); fn(); }
