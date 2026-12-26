@@ -932,7 +932,7 @@ function closingBell() {
       ...(result.refund ? [['Insurance refund', `+${ui.money(result.refund)}`, 'up']] : []),
       ['Balance', ui.money(run.balance)],
       ...(f
-        ? [['Week so far', ui.signed(run.balance - RULES.startBalance).text, ui.signed(run.balance - RULES.startBalance).cls]]
+        ? weekRows('Week so far', run.history.reduce((s, d) => s + d.pnl, 0), run.balance - RULES.startBalance)
         : [['Trading days counted', `${run.daysCounted} of ${RULES.minTradingDays}`],
           [toTarget > 0 ? 'Still to target' : 'Target', toTarget > 0 ? ui.money(toTarget) : 'Reached, hold it', toTarget > 0 ? '' : 'up']]),
       ['Fired at (DD)', run.floor !== prevFloor ? `${ui.money(prevFloor)} → ${ui.money(run.floor)}` : ui.money(run.floor)],
@@ -1074,6 +1074,12 @@ function goFunded(r, rep, earned) {
   `, { go: () => { applyRunRules(); S.sizeIndex = RULES.defaultSizeIndex; afterDraft(openDay); } });
 }
 
+/** A funded week's own P&L, and the loss it started with, if any. */
+function weekRows(label, pnl, profit) {
+  const row = (name, v) => [name, ui.signed(v).text, ui.signed(v).cls];
+  return Math.round(profit - pnl) ? [row(label, pnl), row('Carried from before', profit - pnl)] : [row(label, pnl)];
+}
+
 /** A funded week closed: pay out (or not), bank the Rep, and carry on. */
 function payout(week, result, earnedDay = []) {
   const r = S.run; // already the next week
@@ -1087,17 +1093,17 @@ function payout(week, result, earnedDay = []) {
   if (week.paid) { sfx.pass(); fx.screenFlash('pass'); fx.buzz([20, 30, 60]); }
   if (rep > 0) setTimeout(sfx.rep, 1200);
   const day = ui.signed(result.pnl);
-  const wk = ui.signed(week.profit);
   resultCard(`
     <div class="eyebrow">Funded · Week ${week.week} closed</div>
     <h2 class="stamp ${week.paid ? 'up' : 'down'}">${week.paid ? `Paid ${ui.money(week.paid)}` : 'No payout'}</h2>
     <p>${week.paid
-    ? `You keep ${Math.round(week.split * 100)}% of the week's ${ui.money(week.profit)}. The account resets to ${ui.money(RULES.startBalance)}.`
-    : 'No pay for a red week, and the loss carries over.'}</p>
+    ? `You keep ${Math.round(week.split * 100)}% of the ${week.carried ? 'account' : 'week'}'s ${ui.money(week.profit)}. The account resets to ${ui.money(RULES.startBalance)}.`
+    : week.pnl > 0 ? `A green week, but the account is still ${ui.money(-week.profit)} down from before. That carries over.`
+      : week.pnl < 0 ? 'No pay for a red week, and the loss carries over.' : 'No profit this week, so there is nothing to pay out.'}</p>
     ${ui.rows([
       ...(result.refund ? [['Insurance refund', `+${ui.money(result.refund)}`, 'up']] : []),
       ['Last day', day.text, day.cls],
-      ['Week P&L', wk.text, wk.cls],
+      ...weekRows('Week P&L', week.pnl, week.profit),
       ['Paid out this career', ui.money(r.funded.paid), r.funded.paid ? 'up' : ''],
       ['Reputation earned', `+${rep}`, 'up'],
       ['Reputation banked', String(meta.rep)],

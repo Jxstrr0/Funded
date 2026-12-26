@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { TIER1, TIER2, TIER3, DAY_TYPES, DAILY, FUNDED, ACHIEVEMENTS, EDGES, DAILY_SKIP_EDGES } from '../js/config.js';
 import { generateDay, hashSeed, dayTypeFor, haltAt, shockCapPct } from '../js/engine.js';
 import { newRun, newDay, closeDay, effectiveRules, fundedRules, startFunded } from '../js/rules.js';
-import { edgePool, unlockedOf, takeEdge } from '../js/edges.js';
+import { edgePool, unlockedOf, takeEdge, draftOffer, careerOf } from '../js/edges.js';
 import { achievementsFor, grantAchievements, defaultMeta, recordPayout, defaultStats } from '../js/meta.js';
 import { challengeFor, challengeNumber, dailyOpen, streak, dailyRep, trimPlayed, shareText } from '../js/daily.js';
 
@@ -173,4 +173,38 @@ test('no Daily before Daily #1 (a phone with its date set wrong)', () => {
   assert.equal(dailyOpen('1970-01-01'), false);
   assert.equal(challengeNumber('1970-01-01') < 1, true);
   assert.equal(dailyOpen('2099-12-31'), true);
+});
+
+test('a funded account: Short Week does nothing there and is not offered (1.18)', () => {
+  const rules = effectiveRules([], fundedRules(TIER3), { edges: ['shortWeek'] });
+  assert.equal(rules.profitTarget, FUNDED.bonusAt, 'the target meter fills where the better split starts');
+  assert.ok(effectiveRules([], TIER3, { edges: ['shortWeek'] }).profitTarget < TIER3.profitTarget);
+  const offered = (run) => { const ids = new Set(); for (let i = 0; i < 400; i++) for (const id of draftOffer({ ...run, draft: { key: `d${i}`, rerolls: 0 } })) ids.add(id); return ids; };
+  const run = newRun(TIER3, 5);
+  assert.ok(offered(run).has('shortWeek'));
+  assert.ok(!offered({ ...run, funded: { week: 1, paid: 0, weeks: [] } }).has('shortWeek'));
+});
+
+/** Five days from the start of a funded week; the last one's result and week. */
+function fundedWeek(run, pnls, rules) {
+  let r;
+  for (const pnl of pnls) {
+    r = closeDay(run, { ...newDay(run, rules), realized: pnl, trades: 1 }, rules);
+    run = r.run;
+  }
+  return { ...r, run };
+}
+
+test('a funded week: its own P&L and the loss it started with are kept apart (1.20), and Hot Hand sees the last day (1.19)', () => {
+  const rules = effectiveRules([], fundedRules(TIER3), {});
+  const red = fundedWeek(startFunded(newRun(TIER3, 9), TIER3), [-900, 0, 0, 0, 0], rules);
+  assert.equal(red.week.pnl, -900);
+  assert.equal(red.week.carried, 0);
+  const green = fundedWeek(red.run, [100, 100, 100, 100, 100], rules);
+  assert.equal(green.week.pnl, 500);
+  assert.equal(green.week.profit, -400);
+  assert.equal(green.week.carried, -900);
+  assert.equal(green.week.paid, 0);
+  assert.equal(careerOf({ ...green.run, edges: ['hotHand'] }).hot, true);
+  assert.equal(careerOf({ ...red.run, edges: ['hotHand'] }).hot, false);
 });

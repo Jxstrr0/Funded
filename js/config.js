@@ -359,6 +359,7 @@ export const CLOSE_SLACK = 0.1;
 // Edges: after each day you survive, pick 1 of 3 random cards. An edge lasts
 // for the rest of the career (promotions keep it) and is gone when you're
 // fired. weight: how often it is offered (rare = 1). tiers: offered only there.
+// evalOnly: does nothing on a funded account, so it isn't offered there.
 export const EDGE_CHOICES = 3;
 export const EDGES = [
   { id: 'rewind', name: 'Rewind', weight: 1, desc: 'Once per career, a rule break rewinds the tape 10 seconds and pauses instead.', seconds: 10, uses: 1 },
@@ -366,7 +367,7 @@ export const EDGES = [
   { id: 'stopDiscipline', name: 'Stop Discipline', weight: 3, desc: "Auto-flatten when a position's open loss reaches 60% of the daily limit.", atShareOfLimit: 0.6 },
   { id: 'tapeReader', name: 'Tape Reader', weight: 1, desc: 'News markers show ▲ or ▼ 1 second before the headline hits.', leadSeconds: 1.0 },
   { id: 'riskFriend', name: 'Risk Desk Friend', weight: 3, desc: 'Daily loss limit +10% for the rest of the career.', lossBuffer: 0.10 },
-  { id: 'shortWeek', name: 'Short Week', weight: 2, desc: 'The profit target is 12% lower.', targetCut: 0.12 },
+  { id: 'shortWeek', name: 'Short Week', weight: 2, desc: 'The profit target is 12% lower.', targetCut: 0.12, evalOnly: true },
   { id: 'coffee', name: 'Coffee', weight: 3, desc: 'The clock runs 15% slower.', slowdown: 0.15 },
   { id: 'whisper', name: 'Whisper', weight: 1, desc: "The day-open card tells you which way the day's first headline goes." },
   { id: 'rainmaker', name: 'Rainmaker', weight: 2, desc: 'Rep earned this career x1.25.', repBonus: 0.25 },

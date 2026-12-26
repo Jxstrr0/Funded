@@ -38,7 +38,7 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 function runSound(run) {
   if (!Number.isInteger(run.day) || run.day < 1 || run.day > 1e6) return false;
   for (const k of ['balance', 'highEod', 'floor', 'daysCounted']) if (!fin(run[k])) return false;
-  for (const k of ['seed', 'rewinds', 'mulligans']) if (k in run && !fin(run[k])) return false;
+  for (const k of ['seed', 'rewinds', 'mulligans', 'lastPnl']) if (k in run && !fin(run[k])) return false;
   if ('tier' in run && !(typeof run.tier === 'string' && Object.hasOwn(TIERS, run.tier))) return false;
   const daily = run.daily; // a Daily in play: its number and par are printed on the desk
   if (daily != null && (typeof daily !== 'object' || !fin(daily.n) || !fin(daily.par) || typeof daily.key !== 'string')) return false;
