@@ -11,11 +11,11 @@ import { createTutorial } from './tutorial.js';
 import { Chart } from './chart.js';
 import * as ui from './ui.js';
 import { unlockAudio, sfx, duck, setScene, setRain, audioMode, cycleAudioMode } from './audio.js';
-import { loadRun, saveRun, clearRun, DAILY_KEY } from './save.js';
+import { loadRun, saveRun, clearRun, noteKey, behind, savingFails, DAILY_KEY } from './save.js';
 import { initClicker, setDeskMouse } from './clicker.js';
 import { makeStamp, syncStamp, openStamp, passportSupported } from './passport.js';
 import { makeCode, readCode } from './savecode.js';
-import { Cloud, showCloudCode } from './cloud.js';
+import { Cloud, showCloudCode, ago } from './cloud.js';
 import { makeSupporter, SIGN_IN_URL } from './supporter.js';
 import { makeAnalytics } from './analytics.js';
 
@@ -24,6 +24,12 @@ const LEAF = '<svg class="ll-leaf" viewBox="0 0 24 24" aria-hidden="true" focusa
 
 // Save the career record, and keep the Longlight Passport stamp in step with it (js/passport.js).
 function keepMeta(m) { saveMeta(m); syncStamp(m); cloud.soon(); }
+
+/** The career record as it stands, before adding to it: another tab may have changed it. */
+function freshMeta() {
+  if (behind(SAVE_KEYS.meta)) meta = loadMeta();
+  return meta;
+}
 
 // ---------- backup codes and cloud backup ----------
 
@@ -43,12 +49,21 @@ function backupNow() {
   return makeCode({ run, daily, meta: m });
 }
 
+/** A backup code as plain text that is the same for the same game: no save times, one order. */
+function gameText(code) {
+  const r = readCode(code);
+  if (!r.ok) return null;
+  const sorted = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((x) => [x, v[x]])) : v);
+  return JSON.stringify([r.run && { ...r.run, savedAt: 0 }, r.daily && { ...r.daily, savedAt: 0 }, r.meta], sorted);
+}
+
 // Cloud backup (js/cloud.js): off until the player switches it on. Its switch
 // and cloud code are this phone's own key, funded.cloud, never in a code.
 const cloud = new Cloud({
   url: 'https://saves.longlight.games/v1/funded/',
   key: 'funded.cloud',
   backup: backupNow,
+  fingerprintOf: gameText,
   busy: () => S.phase === 'running',
 });
 
@@ -98,6 +113,7 @@ const S = {
   newsIn: null,       // seconds showing on the headline countdown
   holdCard: 0,        // ms the next results card waits, so the bell or the firing lands first
   halted: false,      // trading halted right now (halt days)
+  saved: false,       // the run in hand is a save that can be continued (false once it has ended)
   review: false,      // end-of-day review: the chart labels each trade's P&L
 };
 
@@ -163,7 +179,7 @@ function applyRunRules() {
 }
 
 /** The save slot for the run: a Daily Challenge saves apart from the career. */
-const saveKey = (run = S.run) => (run?.daily ? DAILY_KEY : undefined);
+const saveKey = (run = S.run) => (run?.daily ? DAILY_KEY : SAVE_KEYS.run);
 
 // Offline play: once a career reaches a tier, ask sw.js to save that tier's
 // desks (plain, morning, evening, rain, pass), desk mouse and edge props.
@@ -269,12 +285,46 @@ function persist(force = false) {
   const now = performance.now();
   if (!force && now - lastSave < SESSION.saveEveryMs) return;
   lastSave = now;
+  if (behind(saveKey())) { setTimeout(catchUp, 0); return; } // another tab has played on: never write over it
   const inDay = S.phase === 'running' || S.phase === 'paused';
+  S.saved = true;
   saveRun(S.run, inDay ? { day: S.day, elapsed: S.elapsed, revealed: [...S.revealed], mv: ENGINE.version } : null, S.sizeIndex, saveKey());
   cloud.soon();
 }
 
+/**
+ * Another tab (or a backup restored there) changed the saves. The record is simply read again. A career in
+ * play here is now an old copy, so this tab leaves it and offers the newer one.
+ */
+function catchUp() {
+  freshMeta();
+  if (S.phase === 'title') {
+    if (document.getElementById('card').classList.contains('title-card')) title();
+    return;
+  }
+  if (!S.run || S.tutorial || !playingSave() || !behind(saveKey())) return;
+  ui.setPaused(false);
+  ui.hideNews();
+  title();
+  ui.showCard(`
+    <div class="eyebrow">Saves</div>
+    <h2>Played on in another tab</h2>
+    <p>This game went further in another tab, so this one has stopped. Nothing was lost: the title has the newer game.</p>
+    <button class="cta" data-action="back">OK</button>
+  `, { back: title });
+}
+/** This page holds a run that is still going (not one that just ended on its result card). */
+const playingSave = () => ['running', 'paused', 'dayopen'].includes(S.phase) || (S.phase === 'over' && S.saved);
+
+window.addEventListener('storage', (e) => { if (e.key === null || Object.values(SAVE_KEYS).includes(e.key)) catchUp(); });
+
 function resumeSaved(data) {
+  const key = data.run.daily ? DAILY_KEY : SAVE_KEYS.run;
+  if (behind(key)) { // another tab saved since the title was drawn: take the newest
+    data = loadRun(key);
+    if (!data) return title();
+    noteKey(key);
+  }
   S.run = { edges: [], mandates: [], rewinds: 0, draft: null, ...data.run }; // saves from before edges existed
   applyRunRules();
   S.sizeIndex = Math.min(data.sizeIndex ?? RULES.defaultSizeIndex, RULES.sizes.length - 1);
@@ -297,6 +347,7 @@ function resumeSaved(data) {
   ui.setTradingEnabled(false);
   setScene('quiet');
   render();
+  persist(true); // the day is this tab's now: one still playing it elsewhere stops (catchUp)
 }
 
 // ---------- orders ----------
@@ -438,7 +489,7 @@ function heartbeat(dt) {
 function showResult(show) {
   const wait = S.holdCard;
   S.holdCard = 0;
-  wait ? setTimeout(show, wait) : show();
+  wait ? setTimeout(() => { if (S.phase === 'over') show(); }, wait) : show(); // not if catchUp left for the title meanwhile
 }
 
 /** The fill as words for screen readers: the new position, and any realized P&L. */
@@ -651,7 +702,15 @@ function resume() {
   setScene('day');
 }
 
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); else lookAgain(); });
+window.addEventListener('pageshow', lookAgain);
+
+/** Back in view: another tab may have played on, or the date may have changed under the title's Daily. */
+function lookAgain() {
+  if (S.phase === 'boot') return;
+  if ([SAVE_KEYS.run, SAVE_KEYS.daily, SAVE_KEYS.meta].some(behind)) catchUp();
+  if (S.phase === 'title' && titleDay !== dateKey() && document.getElementById('card').classList.contains('title-card')) title();
+}
 window.addEventListener('pagehide', pause);
 
 // ---------- flow ----------
@@ -661,6 +720,7 @@ window.addEventListener('pagehide', pause);
  * the mandates chosen for it (Head Start adds a random edge).
  */
 function startRun(tierId = 'tier1', perks = meta.owned, mandates = []) {
+  if (behind(SAVE_KEYS.run)) return title(); // another tab started or finished one
   clearRun();
   endTutorial();
   S.run = headStart({ ...newRun(TIERS[tierId], undefined, perks, { mandates }), unlocked: unlockedOf(meta) });
@@ -697,7 +757,7 @@ function mandateCard(picked) {
   }).join('');
   const actions = {
     go: () => {
-      meta = { ...meta, mandates: [...picked] };
+      meta = { ...freshMeta(), mandates: [...picked] };
       keepMeta(meta);
       intro(() => startRun('tier1', meta.owned, [...picked]));
     },
@@ -844,6 +904,7 @@ function openDay() {
   // First time at a new desk: explain it before the day opens.
   const guide = { tier2: 'futures', tier3: 'options' }[r.tier];
   if (guide && !meta.seen?.[guide]) {
+    freshMeta();
     meta = { ...meta, seen: { ...(meta.seen || {}), [guide]: dateKey() } };
     keepMeta(meta);
     return guideCard(guide, show, 'Got it', RULES);
@@ -921,6 +982,7 @@ function closingBell() {
   const { run, outcome, result, week } = closeDay(S.run, S.day, RULES);
   an.track('day_closed', { tier: S.run.tier, day: result.day, green: result.pnl > 0, outcome, daily: !!S.run.daily, funded: !!S.run.funded });
   const earned = earn({ kind: 'day', type: result.type, pnl: result.pnl });
+  S.saved = false;
   if (S.run.daily) { clearRun(DAILY_KEY); return dailyOver({ pnl: result.pnl }, earned); }
   bumpStats((st) => recordDay(st, S.run.tier, result.pnl));
   const prevFloor = S.run.floor;
@@ -981,6 +1043,7 @@ function reviewDay(back) {
 
 function fire(rule) {
   S.phase = 'over';
+  S.saved = false;
   clearRun(saveKey());
   ui.setBell(null);
   ui.setTradingEnabled(false);
@@ -1158,6 +1221,7 @@ function promoted(r, rep, earned = []) {
 
 /** Bank Rep for a finished eval ('pass', 'fired' or 'notFunded') and count it in the stats. */
 function award(outcome) {
+  freshMeta();
   const passedEval = outcome === 'pass';
   const rep = reputationFor(S.run.history, passedEval, undefined, repMultiplier(S.run));
   // A funded account isn't an eval: its firing ends the career but isn't counted as a failed eval.
@@ -1172,7 +1236,7 @@ function award(outcome) {
 
 /** Grant the achievements an event earns; returns their ids (for the card). */
 function earn(ev) {
-  const ids = achievementsFor(meta, ev);
+  const ids = achievementsFor(freshMeta(), ev);
   if (!ids.length) return [];
   meta = grantAchievements(meta, ids, dateKey());
   keepMeta(meta);
@@ -1189,6 +1253,7 @@ function achRows(ids = []) {
 }
 
 function bumpStats(fn) {
+  freshMeta();
   meta = { ...meta, stats: fn(meta.stats) };
   keepMeta(meta);
 }
@@ -1209,7 +1274,7 @@ function shop(back) {
       <button class="buy" data-action="buy_${p.id}" ${owned || !canBuy(meta, p.id) ? 'disabled' : ''}>${label}</button></div>`;
   }).join('');
   const actions = { back };
-  for (const p of PERKS) actions['buy_' + p.id] = () => { meta = buyPerk(meta, p.id); keepMeta(meta); sfx.purchase(); shop(back); };
+  for (const p of PERKS) actions['buy_' + p.id] = () => { meta = buyPerk(freshMeta(), p.id); keepMeta(meta); sfx.purchase(); shop(back); };
   ui.showCard(`
     <div class="eyebrow">Perk shop</div>
     <h2>You have <span class="rep">${meta.rep} Rep</span></h2>
@@ -1325,6 +1390,7 @@ function dailyEarlyCard() {
 }
 
 function startDaily(ch, practice) {
+  if (behind(DAILY_KEY) || behind(SAVE_KEYS.meta) || (!practice && dateKey() !== ch.key)) { freshMeta(); return title(); }
   clearRun(DAILY_KEY);
   endTutorial();
   const run = newRun(TIERS[ch.tier], ch.seed, [], { edges: ch.edges, rewinds: ch.edges.includes('rewind') ? edgeById('rewind').uses : 0 });
@@ -1337,6 +1403,7 @@ function startDaily(ch, practice) {
 /** The Daily ended (bell or firing). A first try is scored; practice isn't. */
 function dailyOver(o, earnedDay = []) {
   const r = S.run;
+  freshMeta();
   const d = r.daily;
   const trades = (S.day.fills || []).filter((f) => Math.round(f.pnl)).map((f) => Math.sign(f.pnl));
   const rec = { n: d.n, tier: r.tier, pnl: Math.round(o.pnl), fired: !!o.fired, rule: o.fired ? RULE_TEXT[o.rule].name : '', par: d.par, trades };
@@ -1532,7 +1599,7 @@ function endTutorial() {
 
 function finishTutorial(heldAtBell) {
   endTutorial();
-  meta = { ...meta, tutorialDone: true };
+  meta = { ...freshMeta(), tutorialDone: true };
   keepMeta(meta);
   const saved = loadRun(); // a replay with a career saved: go back to it, never wipe it
   const pnl = ui.signed(S.day.realized);
@@ -1578,8 +1645,11 @@ function setAudioMode(m) { for (let i = 0; i < 3 && audioMode() !== m; i++) cycl
 /** How many places the career is kept: this phone, plus the cloud once a copy has gone up. */
 function savesPlaces() {
   const c = cloud.state;
-  return 1 + (c.on && c.code && c.last && !cloud.error ? 1 : 0);
+  return (savingFails() ? 0 : 1) + (c.on && c.code && c.last && !cloud.error ? 1 : 0);
 }
+
+const savesBadge = (n) => (savingFails() ? 'Not saving' : n > 1 ? `Safe in ${n} places` : 'Only on this phone');
+const NOT_SAVING = 'This browser isn’t letting the game save. Its storage is full or blocked.';
 
 function savesBlock() {
   const c = cloud.state;
@@ -1587,8 +1657,8 @@ function savesBlock() {
   const ok = c.on && !cloud.error;
   const row = (action, name, state, warn = false) =>
     `<button class="mrow" data-action="${action}"><span><b>${name}</b><small${warn ? ' class="mwarn"' : ''}>${ui.esc(state)}</small></span></button>`;
-  return `<div class="msaves"><div class="mhd"><b>Saves</b><span class="mbadge ${n > 1 ? 'ok' : 'warn'}">${n > 1 ? `Safe in ${n} places` : 'Only on this phone'}</span></div>
-    ${row('svPhone', 'On this phone', `${savesWhere()} · saves as you play`)}
+  return `<div class="msaves"><div class="mhd"><b>Saves</b><span class="mbadge ${n > 1 ? 'ok' : 'warn'}">${savesBadge(n)}</span></div>
+    ${row('svPhone', 'On this phone', savingFails() ? NOT_SAVING : `${savesWhere()} · saves as you play`, savingFails())}
     ${row('svCode', 'Backup code', 'Copy it or save it as a file')}
     ${row('svCloud', 'Cloud backup', c.on ? cloud.status() : 'Off · keeps a free copy online', !ok)}</div>`;
 }
@@ -1637,6 +1707,7 @@ function settingsCard(back) {
 
 /** The pause card: over the paused day, which stays saved where it stopped. */
 function pauseCard() {
+  if (S.phase === 'running') return ui.hideCard(); // back from a card that outlived the pause
   if (S.phase !== 'paused') return;
   pauseUp = true;
   const tier = S.tutorial ? 'Training day' : S.run ? (S.run.funded ? `Funded · week ${S.run.funded.week}` : `${tierOf(S.run).short} · day ${S.run.day}`) : '';
@@ -1647,11 +1718,11 @@ function pauseCard() {
     <button class="cta" data-action="resume">Resume</button>
     <button class="cta ghost small" data-action="sound" aria-label="Sound, tap to change">${AUDIO_LABEL[audioMode()]}</button>
     <div class="mlist">
-      <button class="mrow" data-action="saves"><span><b>Saves</b><small${n > 1 ? '' : ' class="mwarn"'}>${n > 1 ? `Safe in ${n} places` : 'Only on this phone'}</small></span></button>
+      <button class="mrow" data-action="saves"><span><b>Saves</b><small${n > 1 ? '' : ' class="mwarn"'}>${savesBadge(n)}</small></span></button>
       <button class="mrow" data-action="settings"><span><b>Settings</b><small>Sound, controls, help</small></span></button>
       <button class="mrow" data-action="guides"><span><b>Guides</b><small>Futures, options, day types</small></span></button>
     </div>
-    <button class="cta ghost small" data-action="quit">Quit to title${S.tutorial ? '' : ' · the day waits for you'}</button>
+    <button class="cta ghost small" data-action="quit">Quit to title${S.tutorial ? '' : savingFails() ? ' · this day isn’t saved' : ' · the day waits for you'}</button>
     ${SUPPORT}
   `, {
     resume: () => resume(),
@@ -1671,21 +1742,24 @@ function pauseCard() {
  * a cloud copy is read through readCode (tidySave and tidyMeta) before
  * anything is written, and replacing what is here takes a second tap.
  */
-function savesWhere() {
-  const saved = loadRun();
+function savesWhere(saved = loadRun()) {
   return saved
     ? (saved.run.funded ? `A funded account, week ${saved.run.funded.week}` : `A ${tierOf(saved.run).short} eval, day ${saved.run.day}`)
     : 'No eval in progress';
 }
 
+let savesNo = -1; // the Saves card's number while it is up (ui.cardNo)
 function savesCard(back, note = '', part = '') {
+  // Drawn again over itself: what was typed stays.
+  const typed = ui.cardNo() === savesNo ? ['pasteCode', 'cloudFind'].map((id) => [id, document.getElementById(id)?.value]) : [];
   const c = cloud.state;
   const where = savesWhere();
   const code = backupNow();
+  const newer = c.on && cloud.error === 'newer' && cloud.there ? { ...cloud.there, r: readCode(cloud.there.backup) } : null;
   ui.showCard(`
     <div class="eyebrow">Saves</div>
     <h2>On this phone</h2>
-    <p>${ui.esc(where)} · <span class="rep">${meta.rep} Rep</span>. The game saves here as you play.</p>
+    <p>${ui.esc(where)} · <span class="rep">${meta.rep} Rep</span>. ${savingFails() ? NOT_SAVING : 'The game saves here as you play.'}</p>
     ${note ? `<p class="saves-note" role="status">${ui.esc(note)}</p>` : ''}
     <h3 class="saves-h" id="svCode">Backup code</h3>
     <p class="fine">Your whole game as one line of text. Paste it back on any device.</p>
@@ -1694,8 +1768,10 @@ function savesCard(back, note = '', part = '') {
     <textarea id="pasteCode" class="savecode" rows="2" spellcheck="false" autocomplete="off" placeholder="FND1:…" aria-label="Paste a backup code"></textarea>
     <div class="cta-row"><button class="cta ghost" data-action="restore">Restore this code</button><button class="cta ghost" data-action="pick">Pick a file</button></div>
     <input type="file" id="pickCode" accept=".txt,text/plain" hidden>
-    <h3 class="saves-h" id="svCloud">Cloud backup <span class="fine">${ui.esc(cloud.status())}</span></h3>
-    <p class="fine">${ui.esc(cloud.info())}</p>
+    <h3 class="saves-h" id="svCloud">Cloud backup <span class="fine" id="cloudStatus">${ui.esc(cloud.status())}</span></h3>
+    <p class="fine" id="cloudInfo">${ui.esc(cloud.info())}</p>
+    ${newer ? `${ui.rows([['Online', `${newer.r.ok ? gameLine(newer.r) : 'From a newer version of the game'}, ${ago(newer.savedAt)}`], ['This phone', gameLine({ run: loadRun(), meta })]])}
+    <div class="cta-row">${newer.r.ok ? '<button class="cta" data-action="cloudGet">Get that game</button>' : ''}<button class="cta ghost" data-action="cloudKeep">Keep this phone’s</button></div>` : ''}
     <div class="cta-row" role="group" aria-label="Back up to the cloud">
       <button class="cta ${c.on ? '' : 'ghost'}" data-action="cloudOn" aria-pressed="${c.on}">On</button>
       <button class="cta ${c.on ? 'ghost' : ''}" data-action="cloudOff" aria-pressed="${!c.on}">Off</button>
@@ -1712,7 +1788,7 @@ function savesCard(back, note = '', part = '') {
       let ok = false;
       try { await navigator.clipboard.writeText(code); ok = true; } catch { /* selected below instead */ }
       if (!ok) { const t = document.getElementById('saveCode'); t?.focus(); t?.select(); }
-      savesCard(back, ok ? 'Copied. Paste it somewhere safe, like a note.' : 'Copy was blocked. Select the code and copy it by hand.');
+      if (still()) savesCard(back, ok ? 'Copied. Paste it somewhere safe, like a note.' : 'Copy was blocked. Select the code and copy it by hand.');
     },
     file: () => {
       const a = document.createElement('a');
@@ -1725,9 +1801,11 @@ function savesCard(back, note = '', part = '') {
     pick: () => {
       const input = document.getElementById('pickCode');
       input.onchange = async () => {
+        if (ui.cardNo() !== picking) return;
         const f = input.files?.[0];
         if (!f || f.size > 200000) return savesCard(back, 'That file is far too big to be a Funded backup.');
         const text = (await f.text()).trim();
+        if (ui.cardNo() !== picking) return;
         savesCard(back, 'The file is in the box below. Tap Restore this code to use it.');
         const box = document.getElementById('pasteCode');
         if (box) box.value = text;
@@ -1735,33 +1813,56 @@ function savesCard(back, note = '', part = '') {
       input.click();
       // The card's buttons work once each: draw it again for the next tap.
       savesCard(back, note);
+      const picking = ui.cardNo();
     },
     restore: () => restoreCode(document.getElementById('pasteCode')?.value ?? '', back),
-    cloudOn: () => { cloud.setOn(true); savesCard(back); setTimeout(() => S.phase === 'title' && savesCard(back), 2500); },
-    cloudOff: () => { cloud.setOn(false); savesCard(back); },
-    cloudNow: () => { cloud.now(); setTimeout(() => savesCard(back), 2500); },
+    cloudOn: () => { cloud.setOn(true); if (still()) savesCard(back); },
+    cloudOff: () => { cloud.setOn(false); if (still()) savesCard(back); },
+    cloudNow: () => { cloud.now(); savesCard(back); }, // reads "Sending…", then redraws when it is done
+    cloudGet: () => restoreCode(newer.backup, back, { code: c.code, savedAt: newer.savedAt }),
+    cloudKeep: () => { cloud.overrule(); savesCard(back); },
     cloudCopy: async () => {
       let ok = false;
       try { await navigator.clipboard.writeText(showCloudCode(c.code)); ok = true; } catch { /* write it down */ }
-      savesCard(back, ok ? 'Cloud code copied. Keep it somewhere safe.' : 'Copy was blocked. Write the cloud code down instead.');
+      if (still()) savesCard(back, ok ? 'Cloud code copied. Keep it somewhere safe.' : 'Copy was blocked. Write the cloud code down instead.');
     },
     cloudRestore: async () => {
       const typed = document.getElementById('cloudFind')?.value ?? '';
+      savesCard(back, 'Looking for that game…');
+      const looking = ui.cardNo();
       const found = await cloud.find(typed);
+      if (ui.cardNo() !== looking) return; // the player moved on
       if (!found.ok) return savesCard(back, found.reason);
       restoreCode(found.backup, back, { code: typed, savedAt: found.savedAt });
     },
   });
+  const mine = savesNo = ui.cardNo();
+  const still = () => ui.cardNo() === mine;
+  const drawnCode = c.code;
+  for (const [id, text] of typed) if (text) document.getElementById(id).value = text;
+  // A copy going up, or not: say so here if the card is still up. Drawn again only when it needs other buttons.
+  cloud.onChange = () => {
+    if (!still()) return;
+    if (cloud.error !== 'newer' && drawnCode === cloud.state.code) {
+      document.getElementById('cloudStatus').textContent = cloud.status();
+      document.getElementById('cloudInfo').textContent = cloud.info();
+    } else savesCard(back);
+  };
+  if (note) document.querySelector('.saves-note').scrollIntoView({ block: 'center' });
   // Opened from a row of the Saves block in Settings or the pause card: start at that part.
   const to = part === 'code' ? 'svCode' : part === 'cloud' ? 'svCloud' : '';
   if (to) document.getElementById(to)?.scrollIntoView({ block: 'start' });
 }
+
+/** One game in a few words: where the career is, and its Rep. */
+const gameLine = ({ run, meta: m }) => `${savesWhere(run)}, ${m.rep} Rep`;
 
 /** Check a code, ask once, then write it and start again from the title with it. */
 function restoreCode(text, back, fromCloud = null) {
   const r = readCode(text);
   if (!r.ok) return savesCard(back, r.reason);
   const here = loadRun() || meta.rep > 0 || meta.tutorialDone;
+  const when = fromCloud?.savedAt || r.run?.savedAt;
   const go = () => {
     try {
       if (r.run) localStorage.setItem(SAVE_KEYS.run, JSON.stringify(r.run)); else localStorage.removeItem(SAVE_KEYS.run);
@@ -1770,7 +1871,7 @@ function restoreCode(text, back, fromCloud = null) {
     } catch {
       return savesCard(back, 'This browser wouldn’t save it (storage full or blocked).');
     }
-    meta = loadMeta();
+    meta = loadMeta(); // title() takes up the rest
     syncStamp(meta);
     if (fromCloud) cloud.adopt(fromCloud.code, fromCloud.savedAt);
     title();
@@ -1779,14 +1880,20 @@ function restoreCode(text, back, fromCloud = null) {
   ui.showCard(`
     <div class="eyebrow">Saves</div>
     <h2>Replace this phone’s game?</h2>
-    <p>The code holds ${r.meta.rep} Rep${r.run ? ' and an eval in progress' : ''}. It replaces everything saved here (${meta.rep} Rep${loadRun() ? ' and an eval in progress' : ''}). This can’t be undone.</p>
+    ${ui.rows([['The copy', `${gameLine(r)}${when ? `, ${ago(when)}` : ''}`], ['This phone', gameLine({ run: loadRun(), meta })]])}
+    <p>It replaces everything saved here. This can’t be undone.</p>
     <button class="cta" data-action="go">Replace and load</button>
     <button class="cta ghost" data-action="back">Cancel</button>
   `, { go, back: () => savesCard(back) });
 }
 
+let titleDay = ''; // the date the title was drawn on
 function title() {
   S.phase = 'title';
+  titleDay = dateKey();
+  freshMeta();
+  noteKey(SAVE_KEYS.run);
+  noteKey(DAILY_KEY);
   setScene('menu');
   endTutorial();
   const saved = loadRun();
@@ -1826,7 +1933,7 @@ function title() {
       <button class="cta ghost" data-action="shop"><span>Perk shop · <span class="rep">${meta.rep} Rep</span></span></button>
       <button class="cta ghost" data-action="stats">Career stats</button></div>`}
     <div class="tshared" role="group" aria-label="Saves, settings and help">
-      <button class="cta ghost" data-action="saves" aria-label="Saves, ${n > 1 ? `safe in ${n} places` : 'only on this phone'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z M5 8l2-3h10l2 3 M10 12h4"/></svg>Saves${fresh ? '' : dot}</button>
+      <button class="cta ghost" data-action="saves" aria-label="Saves, ${savesBadge(n).toLowerCase()}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16v11H4z M5 8l2-3h10l2 3 M10 12h4"/></svg>Saves${fresh ? '' : dot}</button>
       <button class="cta ghost" data-action="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Settings</button>
       <button class="cta ghost" data-action="guides"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-.7.3-1 .8-1 1.5v.3"/><circle cx="12" cy="16.8" r=".6" fill="currentColor"/></svg>Help</button>
     </div>
@@ -1841,6 +1948,7 @@ function title() {
     },
     cont: () => { an.track('game_started', { how: 'continue', first: false }); intro(() => resumeSaved(saved)); },
     daily: () => {
+      if (titleDay !== dateKey()) return title(); // past midnight: a new Daily
       if (dsaved) an.track('game_started', { how: 'daily_continue', first: false });
       return early ? dailyEarlyCard() : dsaved ? intro(() => resumeSaved(dsaved)) : dailyCard(ch);
     },
@@ -1854,14 +1962,16 @@ function title() {
 // The rendered intro move (STUDIO.introVideo). Loaded at boot; if it isn't
 // ready, fails, or the player asks for reduced motion, the CSS zoom runs instead.
 let introReady = false;
-/** `then` runs once, when the clip is in, has failed, or is taking too long. */
+/** `then` runs once, when the whole clip is in, has failed, or is taking too long. */
 function prepIntroVideo(then) {
   const v = document.getElementById('bgIntro');
   if (!STUDIO.introVideo || matchMedia('(prefers-reduced-motion: reduce)').matches) return then();
   let told = false;
   const tell = () => { if (!told) { told = true; then(); } };
   setTimeout(tell, 15000); // some phones don't load a clip until it plays
-  v.addEventListener('canplaythrough', () => { introReady = true; tell(); }, { once: true });
+  v.addEventListener('canplaythrough', () => { introReady = true; }, { once: true }); // enough to play, not all of it
+  const whole = () => { if (v.buffered.length && v.buffered.end(v.buffered.length - 1) >= v.duration - 0.1) tell(); };
+  for (const t of ['progress', 'suspend', 'canplaythrough']) v.addEventListener(t, whole);
   v.addEventListener('error', () => { introReady = false; tell(); }, { once: true });
   v.src = STUDIO.introVideo;
 }

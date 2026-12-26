@@ -413,7 +413,11 @@ export function hideCoach() {
  * Buttons inside the html use data-action="name".
  */
 let leaveTimer = 0;
+let cardCount = 0;
+/** Changes with every card shown or hidden, so late work can tell whether its own card is still up. */
+export const cardNo = () => cardCount;
 export function showCard(html, actions = {}, { cls = '', clear = false } = {}) {
+  cardCount++;
   clearTimeout(leaveTimer);
   el.cardLayer.classList.remove('leaving');
   el.card.className = 'card ' + cls;
@@ -429,6 +433,7 @@ export function showCard(html, actions = {}, { cls = '', clear = false } = {}) {
 
 export function hideCard() {
   if (el.cardLayer.hidden) return;
+  cardCount++;
   clearTimeout(leaveTimer);
   setBehindCard(false);
   el.cardLayer.classList.add('leaving');

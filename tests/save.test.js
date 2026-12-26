@@ -144,3 +144,29 @@ test('a run on a tier the game does not have, or a Daily without its numbers, re
   save.run.daily = { key: '2026-12-22', n: 37, par: { toString: 1 } };
   assert.equal(tidySave(save), null);
 });
+
+test('a tab knows when another one has saved since (1.1), and when nothing is being kept (1.11)', async () => {
+  const { saveRun, clearRun, noteKey, behind, savingFails } = await import('../js/save.js');
+  const KEY = 'funded.run.v1';
+  const store = new Map();
+  let full = false;
+  const was = globalThis.localStorage;
+  globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => { if (full) throw new Error('full'); store.set(k, v); }, removeItem: (k) => void store.delete(k) };
+  try {
+    noteKey(KEY);
+    assert.equal(behind(KEY), false);
+    assert.equal(saveRun(newRun(TIERS.tier1, 1), null, 0), true);
+    assert.equal(behind(KEY), false, 'its own save');
+    store.set(KEY, '{"v":1}');
+    assert.equal(behind(KEY), true, 'another tab saved');
+    noteKey(KEY);
+    assert.equal(behind(KEY), false);
+    full = true;
+    assert.equal(saveRun(newRun(TIERS.tier1, 1), null, 0), false);
+    assert.equal(savingFails(), true);
+    full = false;
+    clearRun();
+    assert.equal(savingFails(), false);
+    assert.equal(behind(KEY), false);
+  } finally { globalThis.localStorage = was; }
+});

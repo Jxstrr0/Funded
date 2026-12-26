@@ -1,6 +1,7 @@
 // Meta progress across runs: Reputation, perks, tutorial flag. Pure maths plus
 // a guarded localStorage load/save.
 import { PERKS, MANDATES, REPUTATION, ACHIEVEMENTS, TIERS } from './config.js';
+import { noteKey, writeKey } from './save.js';
 
 const KEY = 'funded.meta.v1';
 
@@ -148,6 +149,7 @@ export function favouriteEdge(stats) {
 
 export function loadMeta() {
   try {
+    noteKey(KEY);
     return tidyMeta(JSON.parse(localStorage.getItem(KEY) || 'null'));
   } catch {
     return defaultMeta();
@@ -182,7 +184,7 @@ export function tidyMeta(m) {
 }
 
 export function saveMeta(meta) {
-  try { localStorage.setItem(KEY, JSON.stringify(meta)); } catch { /* play on */ }
+  return writeKey(KEY, JSON.stringify(meta)); // false: storage full or blocked, play on
 }
 
 /**
