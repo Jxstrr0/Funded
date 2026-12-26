@@ -10,7 +10,7 @@ const MODES = ['all', 'sfx', 'off'];
 let ctx = null;
 let bus = null;
 const buffers = {};
-let loading = false;
+const asked = new Set();      // files already fetched, or on their way
 let mode = readMode();
 let scene = 'menu';           // 'menu' | 'day' | 'quiet'
 let raining = false;          // rain on the windows during a rainy day
@@ -28,6 +28,7 @@ export function cycleAudioMode() {
   mode = MODES[(MODES.indexOf(mode) + 1) % MODES.length];
   try { localStorage.setItem(PREFS_KEY, mode); } catch { /* ignore */ }
   applyLevels();
+  if (ctx) load(); // what the new setting needs and the old one didn't
   return mode;
 }
 
@@ -66,16 +67,19 @@ document.addEventListener('visibilitychange', () => {
   else ctx.resume().then(syncLoops, () => {});
 });
 
+const LOOPS = ['music', 'ambience', 'dayMusic', 'rain'];
+/** Does this setting ever play the file? The loops are most of the memory (54 MB of 57). */
+const needed = (name) => mode === 'all' || (mode === 'sfx' && !LOOPS.includes(name));
+
 async function load() {
-  if (loading) return;
-  loading = true;
   // Short effects first, then the menu music, then the day loops, so a slow
   // connection isn't fetching rain and day music while the title is playing.
   const late = ['ambience', 'dayMusic', 'rain'];
   const names = Object.keys(AUDIO.files);
   const groups = [names.filter((n) => n !== 'music' && !late.includes(n)), ['music'], late];
   for (const group of groups) {
-    await Promise.all(group.filter((n) => AUDIO.files[n]).map(async (name) => {
+    await Promise.all(group.filter((n) => AUDIO.files[n] && needed(n) && !asked.has(n)).map(async (name) => {
+      asked.add(name);
       try {
         const res = await fetch(`assets/audio/${AUDIO.files[name]}`);
         if (!res.ok) return;

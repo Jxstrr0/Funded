@@ -152,14 +152,18 @@ export function shake(force = 1) {
 
 // ---------- top monitor ----------
 
+/** Write only what changed: this runs every frame, and a rewrite lays the page out again. */
+const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
 export function renderMarket({ ticker, last, open, minute, dayLabel }) {
-  el.sym.textContent = ticker;
-  el.px.textContent = last.toFixed(2);
+  put(el.sym, ticker);
+  put(el.px, last.toFixed(2));
   const c = signedPct(last / open - 1);
-  el.chg.textContent = c.text;
-  el.chg.className = 'chg ' + c.cls;
-  el.clock.textContent = clockText(minute);
-  el.dayNum.textContent = dayLabel;
+  put(el.chg, c.text);
+  const cls = 'chg ' + c.cls;
+  if (el.chg.className !== cls) el.chg.className = cls;
+  put(el.clock, clockText(minute));
+  put(el.dayNum, dayLabel);
 }
 
 let newsTimer = 0;

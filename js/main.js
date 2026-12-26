@@ -1834,11 +1834,15 @@ function title() {
 // The rendered intro move (STUDIO.introVideo). Loaded at boot; if it isn't
 // ready, fails, or the player asks for reduced motion, the CSS zoom runs instead.
 let introReady = false;
-function prepIntroVideo() {
+/** `then` runs once, when the clip is in, has failed, or is taking too long. */
+function prepIntroVideo(then) {
   const v = document.getElementById('bgIntro');
-  if (!STUDIO.introVideo || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  v.addEventListener('canplaythrough', () => { introReady = true; }, { once: true });
-  v.addEventListener('error', () => { introReady = false; }, { once: true });
+  if (!STUDIO.introVideo || matchMedia('(prefers-reduced-motion: reduce)').matches) return then();
+  let told = false;
+  const tell = () => { if (!told) { told = true; then(); } };
+  setTimeout(tell, 15000); // some phones don't load a clip until it plays
+  v.addEventListener('canplaythrough', () => { introReady = true; tell(); }, { once: true });
+  v.addEventListener('error', () => { introReady = false; tell(); }, { once: true });
   v.src = STUDIO.introVideo;
 }
 
@@ -1938,7 +1942,8 @@ async function boot() {
     if (document.getElementById('card')?.classList.contains('title-card')) title();
   });
   supporter.check();
-  const later = () => { prepIntroVideo(); registerOffline(); };
+  // Saving for offline waits for the intro clip, or it would download the clip a second time beside it.
+  const later = () => prepIntroVideo(registerOffline);
   if (document.readyState === 'complete') setTimeout(later, 0);
   else window.addEventListener('load', later, { once: true });
 }
