@@ -272,8 +272,11 @@ export function announce(text, urgent = false) {
 
 // ---------- bottom monitor ----------
 
+/** A meter's figure. The target rounds down, so 100% always means it's met. */
+export const meterPct = (used, kind) => (kind === 'target' ? Math.floor(used * 100 + 1e-9) : Math.round(used * 100));
+
 function meter(node, used, kind) {
-  const pct = Math.round(used * 100);
+  const pct = meterPct(used, kind);
   node.querySelector('b').textContent = `${pct}%`;
   node.querySelector('i').style.width = `${Math.min(100, used * 100)}%`;
   if (kind === 'target') {

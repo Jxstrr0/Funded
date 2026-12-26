@@ -323,7 +323,11 @@ function tradeOption(right) {
   if (S.day.qty && S.day.right !== right) return denied(`CLOSE ${S.day.right === 'C' ? 'CALLS' : 'PUTS'} FIRST`);
   const prem = premiumOf(right, quotesAt(S.day.tick));
   const n = optionOrder(S.day, RULES.sizes[S.sizeIndex], prem, RULES);
-  if (n === 0) return denied('MAX SIZE');
+  if (n === 0) {
+    const cost = ui.money(prem * RULES.option.multiplier);
+    if (optionOrder(S.day, { share: 1 }, prem, RULES) > 0) return denied(`1 CONTRACT IS ${cost} · SIZE UP`);
+    return denied(S.day.qty ? 'MAX SIZE' : `1 CONTRACT IS ${cost} · OVER BUDGET`);
+  }
   S.day.right = right;
   fill(n, prem, right === 'C' ? 1 : -1);
   right === 'C' ? sfx.buy() : sfx.sell();
@@ -481,7 +485,9 @@ function setHalted(h) {
   if (S.phase === 'running') enableTrading();
   if (h) {
     S.skipTo = null;
-    ui.showNotice(`TRADING HALTED · reopens ${ui.clockText(SESSION.marketOpenMinute + Math.ceil(h.to / SESSION.ticksPerCandle) * SESSION.candleMinutes)}`);
+    const until = ui.clockText(SESSION.marketOpenMinute + Math.ceil(h.to / SESSION.ticksPerCandle) * SESSION.candleMinutes);
+    const ev = S.market.news.find((n) => n.halts); // it landed a tick ago: keep it readable
+    ui.showNotice(`${ev ? `${ev.dir > 0 ? '▲' : '▼'} ${ev.headline}` : 'TRADING'} · HALTED to ${until}`);
     fx.buzz([20, 30, 20]);
   }
   S.dirty = true;
@@ -840,7 +846,7 @@ function openDay() {
   if (guide && !meta.seen?.[guide]) {
     meta = { ...meta, seen: { ...(meta.seen || {}), [guide]: dateKey() } };
     keepMeta(meta);
-    return guideCard(guide, show);
+    return guideCard(guide, show, 'Got it', RULES);
   }
   show();
 }
@@ -1207,7 +1213,7 @@ function shop(back) {
   ui.showCard(`
     <div class="eyebrow">Perk shop</div>
     <h2>You have <span class="rep">${meta.rep} Rep</span></h2>
-    <p style="font-size:3.2cqw">Perks are yours for good, starting with your next eval. You earn Rep every run, fired or not.</p>
+    <p style="font-size:3.2cqw">Perks are yours for good, starting with your next new career. Moving up a tier doesn't count as one. You earn Rep for every day you survive, fired or not.</p>
     ${list}
     <button class="cta" data-action="back" style="margin-top:4cqw">Done</button>
   `, actions);
@@ -1399,9 +1405,11 @@ async function shareDaily(key, done) {
 
 const TRADING_MINUTES_PER_YEAR = 252 * 390;
 
-function guideHtml(kind) {
+/** `rules`: the day about to be played, so the figures match its day card. Left out, the tier's plain ones. */
+function guideHtml(kind, rules = null) {
+  const goal = (t) => `${rules && S.run.daily ? 'Par' : 'Target'} +${ui.money(t.profitTarget)}`;
   if (kind === 'futures') {
-    const t = TIER2;
+    const t = rules || TIER2;
     const c = t.contract;
     const mid = (c.priceMin + c.priceMax) / 2;
     const pts = t.dailyLossLimit / (c.pointValue * t.maxContracts);
@@ -1416,12 +1424,12 @@ function guideHtml(kind) {
     ['Daily loss limit', ui.money(-t.dailyLossLimit)],
   ])}
       <p><b>Worked example.</b> At MAX, ${pts.toFixed(1)} points against you (about ${(100 * pts / mid).toFixed(1)}% of the price) uses the whole daily limit. At 1 contract it takes ${Math.round(t.dailyLossLimit / c.pointValue)} points.</p>
-      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, fired if you fall ${ui.money(t.trailingDrawdown)} from your best close (DD), flat by the bell. Trade one contract until you know how it moves.</p>`;
+      <p style="font-size:3.2cqw">${goal(t)}, fired if you fall ${ui.money(t.trailingDrawdown)} from your best close (DD), flat by the bell. Trade one contract until you know how it moves.</p>`;
   }
   if (kind === 'options') {
-    const t = TIER3;
+    const t = rules || TIER3;
     const o = t.option;
-    const iv = (o.ivMin + o.ivMax) / 2;
+    const iv = (o.ivMin + o.ivMax) / 2 * (o.ivScale || 1);
     const yr = TRADING_MINUTES_PER_YEAR;
     const open = bs(100, 100, 390 / yr, iv * o.ivPumpAtOpen).call;
     const n = Math.max(1, Math.floor(o.premiumBudget / (open * o.multiplier)));
@@ -1439,7 +1447,7 @@ function guideHtml(kind) {
     ['Stock flat at 15:30, after earnings', `about $${late.toFixed(2)} · ${pct(late)}`, 'down'],
   ])}
       <p><b>Why.</b> A contract loses value as the day runs. It gets dearer before earnings and drops the moment they land, even if you called the direction.</p>
-      <p style="font-size:3.2cqw">Target +${ui.money(t.profitTarget)}, daily limit ${ui.money(-t.dailyLossLimit)}. At MAX, one wrong call can break it.</p>`;
+      <p style="font-size:3.2cqw">${goal(t)}, daily limit ${ui.money(-t.dailyLossLimit)}. At MAX, one wrong call can break it.</p>`;
   }
   const T = DAY_TYPES.types;
   return `
@@ -1455,8 +1463,8 @@ function guideHtml(kind) {
 }
 
 /** A guide card (first time at a new desk, or replayed from the title). */
-function guideCard(kind, next, label = 'Got it') {
-  ui.showCard(`${guideHtml(kind)}<button class="cta" data-action="next" style="margin-top:3cqw">${ui.esc(label)}</button>`, { next });
+function guideCard(kind, next, label = 'Got it', rules = null) {
+  ui.showCard(`${guideHtml(kind, rules)}<button class="cta" data-action="next" style="margin-top:3cqw">${ui.esc(label)}</button>`, { next });
 }
 
 function guidesCard(back, { midDay = false } = {}) {
