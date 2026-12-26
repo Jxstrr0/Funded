@@ -3,10 +3,13 @@
 //
 // - The game's code (the page, scripts, styles) comes from the network first,
 //   so an update shows up straight away, with the saved copy as the fallback
-//   when there's no signal.
+//   when there's no signal. That is decided once per page load (openPage), so
+//   a page never runs half on one release and half on another.
 // - Art, sound and fonts come from the saved copy first, and are saved the
 //   first time they load.
-// - CORE is saved at install: everything a first career at Tier 1 needs. The
+// - CORE is saved at install: everything a first career at Tier 1 needs. If a
+//   script can't be saved the install fails, and the release already on the
+//   phone stays until a later try works. The
 //   Tier 2 and Tier 3 desks are saved when a career reaches them (the page
 //   sends a 'warm' list) or the first time they're shown.
 //
@@ -77,8 +80,25 @@ async function store(urls) {
   }));
 }
 
+/** Save the page and its scripts, all of them or none: half a release can't start offline. */
+async function storeCode(urls) {
+  const cache = await caches.open(CACHE);
+  try {
+    await Promise.all(urls.map(async (u) => {
+      const res = await fetch(new URL(u, self.registration.scope), { cache: 'no-cache' });
+      if (res.status !== 200) throw new Error(`${u}: ${res.status}`);
+      await cache.put(new URL(u, self.registration.scope), res);
+    }));
+  } catch (err) {
+    await caches.delete(CACHE);
+    throw err;
+  }
+}
+
+const isCodePath = (path) => /\.(html|js|css|webmanifest)$/.test(path) || path.endsWith('/');
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(store(CORE).then(() => self.skipWaiting()));
+  e.waitUntil(storeCode(CORE.filter(isCodePath)).then(() => store(CORE)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -96,7 +116,9 @@ self.addEventListener('message', (e) => {
   if (urls.length) e.waitUntil(store(urls.slice(0, 80)));
 });
 
-const isCode = (req, url) => req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
+const isCode = (req, url) => req.mode === 'navigate' || isCodePath(url.pathname);
+/** The game's own page. Any other page here (the Passport's bridge) must not be saved in its place. */
+const isGamePage = (req, url) => req.mode === 'navigate' && ['./', 'index.html'].some((u) => new URL(u, self.registration.scope).pathname === url.pathname);
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -104,16 +126,46 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || url.pathname.endsWith('/sw.js')) return;
   if (req.headers.has('range')) { e.respondWith(ranged(req, url)); return; }
-  e.respondWith(isCode(req, url) ? codeFirst(req, url) : savedFirst(req, url));
+  if (isGamePage(req, url)) { e.respondWith(openPage(req, e.resultingClientId)); return; }
+  e.respondWith(isCode(req, url) ? codeFirst(req, url, loads.get(e.clientId)) : savedFirst(req, url));
 });
 
-/** The page and its scripts: network first, the saved copy if it fails or stalls. */
-async function codeFirst(req, url) {
+// How each open page was loaded, by client id: 'saved' (from the saved copy), 'same' (from the network, and it
+// is the release saved here) or 'newer' (from the network, another release). Its scripts follow it.
+const loads = new Map();
+
+/** The release the network has now, read from its js/config.js. */
+async function releaseOut() {
+  const res = await fetch(new URL('js/config.js', self.registration.scope));
+  if (!res.ok) throw new Error(`config ${res.status}`);
+  return /VERSION = '([\d.]+)'/.exec(await res.text())?.[1];
+}
+
+/** The game's page: from the network, or the whole game from the saved copy if that fails or stalls. */
+async function openPage(req, id) {
   const cache = await caches.open(CACHE);
-  const key = req.mode === 'navigate' ? new URL('./', self.registration.scope) : url;
-  const saved = cache.match(key, { ignoreSearch: req.mode === 'navigate' });
+  const key = new URL('./', self.registration.scope);
+  const saved = await cache.match(key);
+  const how = (h) => { loads.set(id, h); if (loads.size > 20) loads.delete(loads.keys().next().value); };
+  if (!saved) { how('newer'); return fetch(req); }
+  const net = Promise.all([fetch(req), releaseOut()]);
+  const got = await Promise.race([net, new Promise((ok) => setTimeout(ok, CODE_TIMEOUT_MS))]).catch(() => null);
+  if (!got) { how('saved'); return saved; }
+  const [res, release] = got;
+  const same = release === VERSION;
+  how(same ? 'same' : 'newer');
+  if (same && res.ok && res.status === 200 && res.type === 'basic') cache.put(key, res.clone());
+  return res;
+}
+
+/** Scripts and styles: network first, the saved copy if it fails or stalls, unless the page is on another release. */
+async function codeFirst(req, url, how) {
+  if (how === 'newer') return fetch(req);
+  const cache = await caches.open(CACHE);
+  const saved = cache.match(url);
+  if (how === 'saved') return (await saved) || fetch(req);
   const net = fetch(req).then((res) => {
-    if (res.ok && res.status === 200 && res.type === 'basic') cache.put(key, res.clone());
+    if (how === 'same' && res.ok && res.status === 200 && res.type === 'basic') cache.put(url, res.clone());
     return res;
   });
   net.catch(() => {}); // handled below; this only quiets a late failure

@@ -1894,6 +1894,7 @@ function cssIntro(next) {
 }
 
 async function boot() {
+  document.getElementById('stuck')?.remove(); // the "still loading" line: the scripts are here
   an.start(() => S.phase); // $pageview, $pageleave and taps on Support Longlight
   ui.initUI({
     onBuy: () => trade(1),
