@@ -64,6 +64,9 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
     out.sizes = rules.sizes.filter((s) => s.label === 'MAX');
     out.defaultSizeIndex = 0;
   }
+  // These cards change your size and limit, never the market: headlines are sized by the rules without them.
+  const others = edges.filter((id) => !edgeById(id)?.keepsNews);
+  if (others.length < edges.length) out.newsRules = effectiveRules(perks, rules, { ...career, edges: others });
   if (mandates.includes('noFlatten')) out.noFlatten = true;
   if (mandates.includes('blindNews')) out.blindNews = true;
   return out;

@@ -294,14 +294,14 @@ export const ENGINE = {
   uCurveEdge: 1.6,           // volatility multiplier at open and close
   // Bump when day generation changes: a saved day in progress from an older version restarts
   // from its open (the same seed would now give a different tape).
-  version: 4,
+  version: 5,
   news: {
     min: 2,                  // headlines a day (was 1–3; raised so careful play can reach the target)
     max: 4,
     firstCandle: 6,          // earliest slot (10:00)
     lastCandle: 68,          // latest slot (15:10)
     minGapCandles: 8,
-    shockCapShareOfDailyLimit: 0.6, // a Max position loses at most this share of the daily limit on the jump
+    shockCapShareOfDailyLimit: 0.6, // a Max position loses at most this share of the daily limit on the jump (more with a keepsNews edge)
     jumpMinShareOfCap: 0.55,
     followCandlesMin: 2,
     followCandlesMax: 4,
@@ -344,7 +344,7 @@ export const EARNINGS_HEADLINES = {
 export const PERKS = [
   { id: 'thickSkin', name: 'Thick Skin', cost: 60, desc: '+10% daily loss buffer.', lossBuffer: 0.10 },
   { id: 'newswire', name: 'Newswire', cost: 80, desc: 'Headlines arrive 5 seconds early.', leadSeconds: 5 },
-  { id: 'level2', name: 'Level 2', cost: 120, desc: 'See the order book: bid and ask pressure.' },
+  { id: 'level2', name: 'Level 2', cost: 120, desc: 'See the order book: bid and ask pressure.', lookTicks: 6 }, // lookTicks: how far ahead the bar leans, 6 ticks is about 0.6 s (was 24, a whole candle)
   { id: 'mulligan', name: 'Mulligan', cost: 150, desc: 'Survive one rule break per eval. You are flattened and the desk locks for the day.', uses: 1, floorRoomDailyLimits: 1 },
   { id: 'premarket', name: 'Pre-market', cost: 70, desc: "The day-open card shows the morning's trend: up, down, choppy or wild." },
   { id: 'reroll', name: 'Reroll', cost: 90, desc: 'Reroll the edge choices once after each day.', rerolls: 1 },
@@ -360,6 +360,7 @@ export const CLOSE_SLACK = 0.1;
 // for the rest of the career (promotions keep it) and is gone when you're
 // fired. weight: how often it is offered (rare = 1). tiers: offered only there.
 // evalOnly: does nothing on a funded account, so it isn't offered there.
+// keepsNews: headlines move as if you didn't hold it (rules.js, engine.js shockCapPct).
 export const EDGE_CHOICES = 3;
 export const EDGES = [
   { id: 'rewind', name: 'Rewind', weight: 1, desc: 'Once per career, a rule break rewinds the tape 10 seconds and pauses instead.', seconds: 10, uses: 1 },
@@ -376,9 +377,9 @@ export const EDGES = [
   { id: 'insurance', name: 'Insurance', weight: 2, unlock: 'dailyFive', desc: "After a red day, the firm refunds 25% of the day's loss at the close.", refund: 0.25 },
   { id: 'bellClerk', name: 'Bell Clerk', weight: 1, unlock: 'tier2Pass', desc: 'At the bell, an open position is closed for you instead of getting you fired.' },
   { id: 'ironStomach', name: 'Iron Stomach', weight: 3, desc: 'You can fall 25% further from your best close (DD) before you are fired.', drawdownBoost: 0.25 },
-  { id: 'biggerBook', name: 'Bigger Book', weight: 2, tiers: ['tier2'], desc: 'Futures: max position +2 contracts.', extraContracts: 2 },
+  { id: 'biggerBook', name: 'Bigger Book', weight: 2, tiers: ['tier2'], desc: 'Futures: max position +2 contracts.', extraContracts: 2, keepsNews: true },
   { id: 'deepPockets', name: 'Deep Pockets', weight: 2, tiers: ['tier3'], desc: 'Options: premium budget +25%.', budgetBoost: 0.25 },
-  { id: 'leverageLoan', name: 'Leverage Loan', weight: 2, cursed: true, unlock: 'funded', desc: 'Cursed. Every size is 40% bigger, but your daily loss limit is 15% smaller.', sizeBoost: 0.4, lossCut: 0.15 },
+  { id: 'leverageLoan', name: 'Leverage Loan', weight: 2, cursed: true, unlock: 'funded', desc: 'Cursed. Every size is 40% bigger, but your daily loss limit is 15% smaller.', sizeBoost: 0.4, lossCut: 0.15, keepsNews: true },
 ];
 // Edges left out of the Daily Challenge draw (they do nothing in a single day).
 export const DAILY_SKIP_EDGES = ['rainmaker', 'shortWeek', 'hotHand', 'ironStomach'];

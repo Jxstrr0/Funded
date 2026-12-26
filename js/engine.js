@@ -1,5 +1,5 @@
 // Seeded price engine. Pure: inputs in, ticks and candles out. No DOM.
-import { SESSION, ENGINE, TIER1, TICKERS, HEADLINES, EARNINGS_HEADLINES, DAY_TYPES, FED_HEADLINES, HALT_HEADLINES } from './config.js';
+import { SESSION, ENGINE, TIER1, TICKERS, HEADLINES, EARNINGS_HEADLINES, DAY_TYPES, FED_HEADLINES, HALT_HEADLINES, PERKS } from './config.js';
 
 export function mulberry32(seed) {
   let a = seed >>> 0;
@@ -44,8 +44,10 @@ function pickRegime(rng, regimes, exclude) {
 
 // Largest instant jump (as a fraction of price) so that a Max position loses
 // at most shockCapShareOfDailyLimit of the daily loss limit. For futures the
-// Max position's value depends on the price, so pass it.
-export function shockCapPct(dayStartBalance, rules = TIER1, engine = ENGINE, price = 0) {
+// Max position's value depends on the price, so pass it. Bigger Book and
+// Leverage Loan are left out (rules.newsRules): they would shrink every headline.
+export function shockCapPct(dayStartBalance, today = TIER1, engine = ENGINE, price = 0) {
+  const rules = today.newsRules || today;
   const maxNotional = rules.contract
     ? rules.maxContracts * rules.contract.pointValue * price
     : rules.buyingPowerMultiplier * dayStartBalance;
@@ -264,14 +266,14 @@ export function candlesUpTo(day, tickIndex, session = SESSION) {
 
 /**
  * Level 2 order book at a tick (the Level 2 perk). Bid/ask pressure leans
- * toward the next candle's move, with seeded noise. It never looks past the
- * next news shock: that's Newswire's job.
+ * toward the move over the next few ticks (`look`), with seeded noise. It never
+ * looks past the next news shock: that's Newswire's job.
  */
-export function bookAt(day, tick, session = SESSION) {
+export function bookAt(day, tick, look = PERKS.find((p) => p.id === 'level2').lookTicks) {
   const last = day.ticks.length - 1;
   const i = Math.max(0, Math.min(tick, last));
   const nextNews = day.news.find((e) => e.tick > i);
-  const j = Math.min(i + session.ticksPerCandle, last, nextNews ? nextNews.tick - 1 : last);
+  const j = Math.min(i + look, last, nextNews ? nextNews.tick - 1 : last);
   const r = Math.log(day.ticks[j] / day.ticks[i]);
   const rng = mulberry32(hashSeed(day.seed, 'l2', Math.floor(i / 6)));
   const noise = (rng() - 0.5) * 0.3;

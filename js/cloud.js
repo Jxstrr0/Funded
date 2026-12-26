@@ -77,8 +77,9 @@ export function readCloudState(raw) {
     code: cleanCloudCode(r.code),
     on: r.on === true,
     last: num(r.last) ? r.last : 0,
-    fp: hex(r.fp),       // the game in the last copy that went up
-    tryFp: hex(r.tryFp), // the one before the answer came: it may have arrived anyway
+    fp: hex(r.fp),         // the game in the last copy that went up
+    raw: hex(r.raw),       // that copy's own text: a later release may read the same copy differently
+    tryRaw: hex(r.tryRaw), // the one before the answer came: it may have arrived anyway
   };
 }
 
@@ -99,7 +100,7 @@ export class Cloud {
   force = false;
   /** '', 'offline', 'failed', 'big', or 'newer': the copy online is not one this phone sent */
   error = '';
-  /** That copy, for the player to choose: { backup, savedAt, fp } */
+  /** That copy, for the player to choose: { backup, savedAt } */
   there = null;
   lookedAt = 0;
   /** An open screen that shows the cloud's state sets this to redraw itself. */
@@ -119,6 +120,13 @@ export class Cloud {
    */
   constructor(o) {
     this.o = o;
+    try {
+      const c = this.state;
+      const now = c.on && c.code && o.backup();
+      this.from = now ? this.fpOf(now) : ''; // the game as the page opened: this phone's own game grows out of it
+    } catch {
+      this.from = '';
+    }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => {
         if (this.dirty) void this.send(true);
@@ -201,7 +209,7 @@ export class Cloud {
   /** "Keep this phone's": the copy online may be replaced after all. */
   overrule() {
     if (!this.there) return;
-    this.state.fp = this.there.fp;
+    this.state.raw = fingerprint(this.there.backup);
     this.there = null;
     this.error = '';
     this.store();
@@ -219,11 +227,11 @@ export class Cloud {
     if (!r.ok) throw new Error(`cloud ${r.status}`);
     const d = await r.json();
     if (typeof d?.code !== 'string' || !d.code) return true;
-    const fp = this.fpOf(d.code);
     const c = this.state;
-    // The plain text's own fingerprint is what this phone kept before 0.16.2.1.
-    if ([mine, c.fp, c.tryFp].includes(fp) || fingerprint(d.code) === c.fp) return true;
-    this.there = { backup: d.code, savedAt: num(d.savedAt) ? Math.min(d.savedAt, Date.now()) : Date.now(), fp };
+    // The same game, or the very text this phone sent (before 0.16.2.1, `fp` was that text's).
+    const ours = [mine, this.from, c.fp, c.raw, c.tryRaw];
+    if (ours.includes(this.fpOf(d.code)) || ours.includes(fingerprint(d.code))) return true;
+    this.there = { backup: d.code, savedAt: num(d.savedAt) ? Math.min(d.savedAt, Date.now()) : Date.now() };
     return false;
   }
 
@@ -278,7 +286,8 @@ export class Cloud {
         this.lookedAt = Date.now();
         this.there = null;
       }
-      this.state.tryFp = fp;
+      const raw = fingerprint(code);
+      this.state.tryRaw = raw;
       this.store();
       const r = await fetch(this.o.url + c.code, {
         method: 'PUT',
@@ -298,6 +307,7 @@ export class Cloud {
         if (now.code !== c.code) return; // another tab moved this phone to another code: leave its settings alone
         now.last = Date.now();
         now.fp = fp;
+        now.raw = raw;
         this.store();
       }
     } catch {
@@ -333,7 +343,7 @@ export class Cloud {
   }
 
   /** After a cloud copy has been checked and restored: this phone backs up to that code from now on. */
-  adopt(text, savedAt) {
+  adopt(text, savedAt, backup = '') {
     const code = cleanCloudCode(text);
     if (!code) return;
     let fp = '';
@@ -344,7 +354,7 @@ export class Cloud {
       fp = '';
     }
     // The game on this phone is now the copy in the cloud: nothing to send until it changes.
-    this.s = { code, on: true, last: savedAt, fp, tryFp: '' };
+    this.s = { code, on: true, last: savedAt, fp, raw: backup && fingerprint(backup), tryRaw: '' };
     this.dirty = false;
     this.error = '';
     this.there = null;

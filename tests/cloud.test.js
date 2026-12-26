@@ -2,7 +2,7 @@
 // tab's settings back (1.12). A pretend saves service and storage; nothing leaves the machine.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Cloud, readCloudState } from '../js/cloud.js';
+import { Cloud, readCloudState, fingerprint } from '../js/cloud.js';
 
 const KEY = 'funded.cloud';
 const CODE = 'K7QF2MXP9WCDHT4R';
@@ -95,4 +95,60 @@ test('a tab that is behind does not put the old cloud code back', async () => {
   await one.send();
   assert.equal(readCloudState(store.m.get(KEY)).code, OTHER);
   assert.equal(online.get(OTHER).code, 'day 6 t1');
+});
+
+test('a new release that reads the same copy differently does not take it for another phone', async () => {
+  const { online, net, device } = setup();
+  // The next release: the same storage, the game as it was left, and a career field the last one didn't have.
+  const update = (d) => {
+    const n = device(d.store);
+    n.game = d.game;
+    d.use();
+    n.cloud = new Cloud({ url: 'https://x.test/', key: KEY, backup: () => n.game, fingerprintOf: (t) => `${t.replace(/ t\d+$/, '')} newField` });
+    return n;
+  };
+  const sends = async (d, game, code) => {
+    d.game = game;
+    await d.send();
+    assert.equal(d.cloud.error, '', game);
+    assert.equal(online.get(code).code, game);
+  };
+
+  const a = device();
+  a.use().state.on = true; a.cloud.store();
+  await a.send();
+  const code = a.cloud.state.code;
+  net.down = true; a.game = 'day 2 t2'; await a.send(); net.down = false; // played on with no signal
+  await sends(update(a), 'day 3 t3', code);
+
+  const b = device(); // a phone that restored the copy and hasn't sent one yet
+  b.use().adopt(code, 1, online.get(code).code);
+  await sends(update(b), 'day 4 t4', code);
+
+  // The answer to a send never came, so only the phone's own note of what it sent can tell.
+  net.lose = true; b.cloud = new Cloud({ url: 'https://x.test/', key: KEY, backup: () => b.game, fingerprintOf: (t) => t.replace(/ t\d+$/, '') });
+  b.game = 'day 5 t5'; await b.send(); net.lose = false;
+  assert.equal(online.get(code).code, 'day 5 t5');
+  await sends(update(b), 'day 6 t6', code);
+
+  const old = update(a); // and a copy that really is from another phone still pauses it
+  old.game = 'day 4 t9';
+  await old.send();
+  assert.equal(old.cloud.error, 'newer');
+});
+
+test('updating from 0.16.2.0 raises no notice, even when its last copy went up as the page closed', async () => {
+  const { online, device, phone } = setup();
+  for (const [kept, left] of [['day 2 t2', 'day 2 t2'], ['day 1 t1', 'day 2 t2']]) { // the last answer came, or it didn't
+    const store = phone();
+    store.setItem(KEY, JSON.stringify({ code: CODE, on: true, last: 1, fp: fingerprint(kept) }));
+    online.set(CODE, { savedAt: 2, code: left });
+    globalThis.localStorage = store;
+    const d = { game: left };
+    d.cloud = new Cloud({ url: 'https://x.test/', key: KEY, backup: () => d.game, fingerprintOf: (t) => t.replace(/ t\d+$/, '') });
+    d.game = 'day 3 t3';
+    d.cloud.soon(); await d.cloud.send(false); clearTimeout(d.cloud.timer);
+    assert.equal(d.cloud.error, '', kept);
+    assert.equal(online.get(CODE).code, 'day 3 t3');
+  }
 });

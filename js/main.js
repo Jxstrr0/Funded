@@ -1873,7 +1873,7 @@ function restoreCode(text, back, fromCloud = null) {
     }
     meta = loadMeta(); // title() takes up the rest
     syncStamp(meta);
-    if (fromCloud) cloud.adopt(fromCloud.code, fromCloud.savedAt);
+    if (fromCloud) cloud.adopt(fromCloud.code, fromCloud.savedAt, text);
     title();
   };
   if (!here) return go();
