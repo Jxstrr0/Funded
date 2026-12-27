@@ -8,7 +8,10 @@
 // PUT /v1/<game>/<cloud code> with { savedAt, code }; GET the same address
 // brings it back. The Worker only checks the copy looks like this game's
 // code: the game runs it through its own restore, with every save check,
-// before using it.
+// before using it. A PUT also says which copy it means to replace (`over`: the
+// Worker's own `receivedAt` for it, 0 for none), so two phones sending in the
+// same moment can't replace each other: the later one gets a 409 and nothing is
+// written, it looks again, and the usual rules decide.
 //
 // The cloud code: 16 letters and numbers made on this phone (about 79 bits,
 // so nobody can guess one). It is the only key to the copy, so it lives in
@@ -21,6 +24,7 @@ const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0, 1, I, L or O to misread
 const KEEPALIVE_MAX = 60_000; // a keepalive request may carry about 64 KB at most
 const MAX_TIME = 8.64e15;
 const LOOKED_MS = 5 * 60_000; // closing the page leaves no time to look first: a look or a send this fresh will do
+const TRIES = 8; // how many of this phone's own sent copies it remembers
 
 export function cleanCloudCode(text) {
   // only text can be a code: String() on an object with a broken toString throws (0.13.0.1)
@@ -62,7 +66,13 @@ export function fingerprint(str) {
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_TIME;
 
-const hex = (v) => (typeof v === 'string' ? v.replace(/[^0-9a-f]/g, '').slice(0, 32) : '');
+const hex = (v, max = 32) => (typeof v === 'string' ? v.replace(/[^0-9a-f]/g, '').slice(0, max) : '');
+
+/** `tryRaw`: the fingerprints this phone has sent, newest first, run together (before 0.16.2.2 just the last one). */
+const prints = (s) => s.match(/.{32}/g) ?? [];
+
+/** The Worker's own time for a copy; undefined when an answer has none, and then a send doesn't say what it replaces. */
+const receipt = (d) => (num(d?.receivedAt) && Number.isSafeInteger(d.receivedAt) && d.receivedAt > 0 ? d.receivedAt : undefined);
 
 /** This phone's cloud settings from storage text; anything odd reads as "off, no code". */
 export function readCloudState(raw) {
@@ -79,7 +89,7 @@ export function readCloudState(raw) {
     last: num(r.last) ? r.last : 0,
     fp: hex(r.fp),         // the game in the last copy that went up
     raw: hex(r.raw),       // that copy's own text: a later release may read the same copy differently
-    tryRaw: hex(r.tryRaw), // the one before the answer came: it may have arrived anyway
+    tryRaw: hex(r.tryRaw, TRIES * 32), // sent, answered or not: any of them may be the one online
   };
 }
 
@@ -103,6 +113,8 @@ export class Cloud {
   /** That copy, for the player to choose: { backup, savedAt } */
   there = null;
   lookedAt = 0;
+  /** The `receivedAt` of the copy a send means to replace: 0 for none, undefined when the Worker didn't say. */
+  over;
   /** An open screen that shows the cloud's state sets this to redraw itself. */
   onChange = null;
 
@@ -180,6 +192,12 @@ export class Cloud {
     return c.on && !!c.code && c.last > 0 && Date.now() - c.last < days * 864e5;
   }
 
+  /** Try again later. */
+  later(ms = this.o.wait ?? 15000) {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.send(false), ms);
+  }
+
   /** The game just saved: a copy goes up once things go quiet. */
   soon() {
     if (!this.state.on) return;
@@ -223,29 +241,41 @@ export class Cloud {
   /** Is the copy online one this phone may replace? A look that fails throws, and the send waits. */
   async look(code, mine) {
     const r = await fetch(this.o.url + code, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
-    if (r.status === 404) return true;
+    if (r.status === 404) {
+      this.over = 0;
+      return true;
+    }
     if (!r.ok) throw new Error(`cloud ${r.status}`);
     const d = await r.json();
-    if (typeof d?.code !== 'string' || !d.code) return true;
+    const at = receipt(d);
+    if (typeof d?.code !== 'string' || !d.code) {
+      this.over = at;
+      return true;
+    }
     const c = this.state;
-    // The same game, or the very text this phone sent (before 0.16.2.1, `fp` was that text's).
-    const ours = [mine, this.from, c.fp, c.raw, c.tryRaw];
-    if (ours.includes(this.fpOf(d.code)) || ours.includes(fingerprint(d.code))) return true;
+    const raw = fingerprint(d.code);
+    // The same game, or a text this phone sent (before 0.16.2.1, `fp` was that text's).
+    const ours = [mine, this.from, c.fp, c.raw, ...prints(c.tryRaw)];
+    if (ours.includes(this.fpOf(d.code)) || ours.includes(raw)) {
+      this.over = at; // only a copy this phone may replace is ever named in a send
+      if (c.code === code) {
+        c.raw = raw; // still known as this phone's own, however many sends go unanswered after it
+        this.store();
+      }
+      return true;
+    }
     this.there = { backup: d.code, savedAt: num(d.savedAt) ? Math.min(d.savedAt, Date.now()) : Date.now() };
     return false;
   }
 
-  async send(leaving) {
+  async send(leaving, again = false) {
     clearTimeout(this.timer);
     this.timer = undefined;
     const c = this.state;
     if (!c.on || (!this.dirty && !this.force)) return;
-    const busy = this.o.busy?.() ?? false;
-    if (!leaving && (this.sending || busy)) {
-      this.timer = setTimeout(() => void this.send(false), this.o.wait ?? 15000);
-      return;
-    }
-    if (leaving && (busy || Date.now() - this.lookedAt > LOOKED_MS)) return;
+    // Not now: mid-day, a send already on its way, or the page is closing with no fresh look to go by.
+    // A page that was only put away still gets it later.
+    if (this.sending || (this.o.busy?.() ?? false) || (leaving && Date.now() - this.lookedAt > LOOKED_MS)) return this.later();
     let code;
     let fp;
     try {
@@ -266,12 +296,14 @@ export class Cloud {
     const first = !c.code; // nothing online yet, so nothing to look at
     if (first) {
       c.code = newCloudCode();
+      this.over = 0;
       this.store();
     }
     this.dirty = false;
     this.sending = true;
     const was = this.force;
     this.force = false;
+    let refused = false;
     try {
       if (!leaving && !first) {
         const mayReplace = await this.look(c.code, fp);
@@ -287,22 +319,33 @@ export class Cloud {
         this.there = null;
       }
       const raw = fingerprint(code);
-      this.state.tryRaw = raw;
+      const sent = this.state;
+      sent.tryRaw = [raw, ...prints(sent.tryRaw).filter((p) => p !== raw)].slice(0, TRIES).join('');
       this.store();
       const r = await fetch(this.o.url + c.code, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ savedAt: Date.now(), code }),
+        body: JSON.stringify({ savedAt: Date.now(), code, over: this.over }), // an undefined `over` is left out
         keepalive: leaving,
         cache: 'no-store',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
       });
-      if (r.status === 413) this.error = 'big';
+      if (r.status === 409) {
+        // Nothing was written: another copy got there first. Look again and let the usual rules decide, once.
+        if (again) throw new Error('cloud 409');
+        this.dirty = true;
+        this.force = was;
+        this.lookedAt = 0;
+        if (leaving) this.later();
+        else refused = true;
+      } else if (r.status === 413) this.error = 'big';
       else if (!r.ok) throw new Error(`cloud ${r.status}`);
       else {
+        const d = await r.json().catch(() => null);
+        this.over = receipt(d);
         this.error = '';
-        this.lookedAt = Date.now();
+        this.lookedAt = d ? Date.now() : 0; // an answer cut off: look again before a closing send
         const now = this.state;
         if (now.code !== c.code) return; // another tab moved this phone to another code: leave its settings alone
         now.last = Date.now();
@@ -314,11 +357,12 @@ export class Cloud {
       this.dirty = true;
       this.force = was;
       this.error = typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'failed';
-      if (!leaving) this.timer = setTimeout(() => void this.send(false), 60000);
+      if (!leaving) this.later(60000);
     } finally {
       this.sending = false;
       this.tell();
     }
+    if (refused) await this.send(false, true);
   }
 
   /** Fetch the copy filed under a typed cloud code. The backup text is
