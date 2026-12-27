@@ -117,7 +117,7 @@ Write a deterministic, seeded engine so a Daily Challenge (same market for every
 - **Intraday volatility curve**: higher at the open and the close, quieter midday (U-shape).
 - **News shocks**: 1 to 3 per day at seeded times. Each has a headline (e.g. "CEO resigns unexpectedly", "Beats earnings, raises guidance"), a direction, a size, and a short follow-through drift.
   - The **times** are known from the start of the day and shown as markers on the chart's time axis. The headline and direction stay hidden until the shock lands.
-  - The **instant jump is capped** so a Max position loses no more than a set share of the daily loss limit. Default 60% (`shockCapShareOfDailyLimit: 0.6`), in the config for tuning. Follow-through drift comes on top, which leaves time to react.
+  - The **instant jump is capped** so a Max position loses no more than a set share of the daily loss limit. Default 60% (`shockCapShareOfDailyLimit: 0.6`), in the config for tuning. Follow-through drift comes on top, which leaves time to react. The cap ignores Bigger Book and Leverage Loan, so those cards never shrink a headline (Kelbo, 26 December 2026).
 - Fictional tickers only (e.g. `VLTR`, `NOVA`, `KLDR`). One ticker per day in Tier 1, starting price $20 to $200. Sizing is a share of buying power, so the price level doesn't change the risk.
 - Keep the engine pure (inputs in, ticks and candles out) in its own module so it's testable.
 
@@ -217,7 +217,7 @@ The tutorial day uses a fixed seed and a gentle trend. A completion flag saves t
 - **Reputation** is earned every run, even failed ones (e.g. based on days survived and best P&L).
 - Permanent perks bought with Reputation. Examples so far:
   - Thick Skin: +10% daily loss buffer
-  - Level 2: see the order book
+  - Level 2: see the order book (the bar looks about 6 ticks ahead; Kelbo, 26 December 2026)
   - Newswire: headlines arrive 5 seconds early (the headline and direction, since the time is already marked)
   - Mulligan: survive one rule break per eval
 - Desk progression in art: back-row desk (Tier 1), mid-floor with more monitors (Tier 2), window seat (Tier 3), cardboard box when fired.

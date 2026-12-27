@@ -1,8 +1,9 @@
 // Run with: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateDay, candlesUpTo, hashSeed, shockCapPct } from '../js/engine.js';
-import { SESSION, TIER1, ENGINE } from '../js/config.js';
+import { generateDay, candlesUpTo, hashSeed, shockCapPct, bookAt } from '../js/engine.js';
+import { effectiveRules } from '../js/rules.js';
+import { SESSION, TIER1, TIERS, ENGINE, DAY_TYPES, EDGES } from '../js/config.js';
 
 test('same seed gives the same day', () => {
   const a = generateDay({ seed: 42 });
@@ -70,3 +71,43 @@ test('stock days are unchanged by the futures support', () => {
   assert.ok(Array.from(d.ticks).every((p) => Math.abs(p * 100 - Math.round(p * 100)) < 1e-6));
 });
 const TICKERS_OK = (t) => /^[A-Z]{4}$/.test(t);
+
+// Every kind of day, for careers with none of the cards marked keepsNews.
+const TYPES = [undefined, null, ...Object.keys(DAY_TYPES.types)]; // undefined: whatever the seed gives
+const CAREERS = [
+  [[], {}],
+  [['thickSkin'], {}],
+  [[], { edges: ['riskFriend'], mandates: ['tightLeash'] }],
+  [[], { edges: ['hotHand', 'coffee', 'thetaShield', 'deepPockets'], hot: true }],
+];
+const dayWith = (tier, perks, career, seed, dayType) => generateDay({
+  seed: hashSeed('same', seed), dayType, dayStartBalance: TIERS[tier].startBalance + 137 * seed, rules: effectiveRules(perks, TIERS[tier], career),
+});
+
+test('the market is the one players have: change it only on purpose, with a new ENGINE.version', () => {
+  let h = 0;
+  for (const tier of Object.keys(TIERS)) for (const [perks, career] of CAREERS) for (const type of TYPES) for (let s = 0; s < 12; s++) {
+    const d = dayWith(tier, perks, career, s, type);
+    h = hashSeed(h, d.ticker, d.open, d.ticks.join(), d.news.map((e) => `${e.tick}${e.headline}`).join());
+  }
+  // This number was made by version 4 of the engine (0.16.2.0). Version 5 changes only days with a keepsNews card.
+  assert.deepEqual([ENGINE.version, h], [5, 3149934991]);
+});
+
+test('Bigger Book and Leverage Loan never change the market', () => {
+  const cards = EDGES.filter((e) => e.keepsNews).map((e) => e.id);
+  assert.deepEqual(cards, ['biggerBook', 'leverageLoan']);
+  for (const tier of Object.keys(TIERS)) for (const [perks, career] of CAREERS) for (const type of TYPES) for (let s = 0; s < 3; s++) {
+    const without = dayWith(tier, perks, career, s, type);
+    for (const held of [[cards[0]], [cards[1]], cards]) {
+      assert.deepEqual(dayWith(tier, perks, { ...career, edges: [...(career.edges || []), ...held] }, s, type), without, `${tier} ${held} ${type}`);
+    }
+  }
+});
+
+test('Level 2 leans on the next 6 ticks, not the whole candle', () => {
+  const day = (jumpAt) => ({ seed: 5, news: [], ticks: Float64Array.from({ length: 100 }, (_, i) => (i < jumpAt ? 100 : 101)) });
+  const flat = bookAt(day(100), 30).bidPct;
+  assert.equal(bookAt(day(37), 30).bidPct, flat, 'a move 7 ticks away stays hidden');
+  assert.ok(bookAt(day(36), 30).bidPct > flat + 0.1, 'a move 6 ticks away shows');
+});

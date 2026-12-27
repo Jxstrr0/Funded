@@ -26,7 +26,7 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
   if (career.hot) loss += edgeById('hotHand').lossBoost;
   if (edges.includes('leverageLoan')) loss -= edgeById('leverageLoan').lossCut;
   if (loss !== 1) out.dailyLossLimit = Math.round(rules.dailyLossLimit * loss);
-  if (edges.includes('shortWeek')) out.profitTarget = Math.round(rules.profitTarget * (1 - edgeById('shortWeek').targetCut));
+  if (edges.includes('shortWeek') && !rules.funded) out.profitTarget = Math.round(rules.profitTarget * (1 - edgeById('shortWeek').targetCut));
   if (edges.includes('coffee')) out.clockScale = 1 + edgeById('coffee').slowdown;
   if (career.hot) {
     // Hot Hand: sizes buy more today (buying power, contracts, or premium budget); the loss limit grows too (above).
@@ -64,6 +64,9 @@ export function effectiveRules(perks = [], rules = TIER1, career = {}) {
     out.sizes = rules.sizes.filter((s) => s.label === 'MAX');
     out.defaultSizeIndex = 0;
   }
+  // These cards change your size and limit, never the market: headlines are sized by the rules without them.
+  const others = edges.filter((id) => !edgeById(id)?.keepsNews);
+  if (others.length < edges.length) out.newsRules = effectiveRules(perks, rules, { ...career, edges: others });
   if (mandates.includes('noFlatten')) out.noFlatten = true;
   if (mandates.includes('blindNews')) out.blindNews = true;
   return out;
@@ -299,11 +302,12 @@ function closeFundedDay(run, result, acct, rules, cfg = FUNDED) {
   const split = profit >= cfg.bonusAt ? cfg.bonusSplit : cfg.split;
   const paid = profit > 0 ? Math.round(profit * split) : 0;
   const week = { week: f.week, pnl: next.history.reduce((s, d) => s + d.pnl, 0), profit, paid, split: paid ? split : 0, days: next.history };
+  week.carried = profit - week.pnl; // a loss brought in from the weeks before (0 or less)
   const reset = paid
     ? { balance: rules.startBalance, highEod: rules.startBalance, floor: Math.min(rules.startBalance - rules.trailingDrawdown, rules.floorLocksAt) }
     : {};
   return {
-    run: { ...next, ...reset, day: run.day + 1, history: [], funded: { ...f, week: f.week + 1, paid: f.paid + paid, weeks: [...(f.weeks || []), { week: f.week, pnl: week.pnl, paid }] } },
+    run: { ...next, ...reset, day: run.day + 1, history: [], lastPnl: result.pnl, funded: { ...f, week: f.week + 1, paid: f.paid + paid, weeks: [...(f.weeks || []), { week: f.week, pnl: week.pnl, paid }] } },
     outcome: 'payout',
     result,
     week,
@@ -312,7 +316,7 @@ function closeFundedDay(run, result, acct, rules, cfg = FUNDED) {
 
 /** Rules for the funded phase: the tier's account with a payout-bonus line instead of a target. */
 export function fundedRules(rules, cfg = FUNDED) {
-  return { ...rules, profitTarget: cfg.bonusAt, evalDays: cfg.weekDays, name: `Funded · ${rules.short}`, next: null };
+  return { ...rules, funded: true, profitTarget: cfg.bonusAt, evalDays: cfg.weekDays, name: `Funded · ${rules.short}`, next: null };
 }
 
 /** A funded career starts from a passed top-tier run: same edges and perks, a fresh account. */

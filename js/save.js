@@ -6,6 +6,33 @@ const KEY = 'funded.run.v1';
 // A Daily Challenge in progress saves separately, so it never overwrites a career.
 export const DAILY_KEY = 'funded.daily.v1';
 
+// Every tab shares the same saves. `seen` is the text this page last took up or wrote under each key: when the
+// stored text is something else, another tab has played on and this one is behind. It must not write then.
+const seen = new Map();
+const failed = new Set(); // keys whose last write didn't go through
+
+/** This page now works from what is stored under `key`. */
+export function noteKey(key) {
+  try { seen.set(key, localStorage.getItem(key)); } catch { failed.add(key); } // blocked: nothing will be kept
+}
+export function behind(key) {
+  try { return seen.has(key) && localStorage.getItem(key) !== seen.get(key); } catch { return false; }
+}
+/** Write a save; false when the browser won't keep it (storage full or blocked). */
+export function writeKey(key, text) {
+  try {
+    localStorage.setItem(key, text);
+    seen.set(key, text);
+    failed.delete(key);
+    return true;
+  } catch {
+    failed.add(key);
+    return false;
+  }
+}
+/** The browser isn't keeping saves, so no screen may promise that it does. */
+export const savingFails = () => failed.size > 0;
+
 export function loadRun(key = KEY) {
   try {
     const raw = localStorage.getItem(key);
@@ -38,7 +65,7 @@ const fin = (v) => typeof v === 'number' && Number.isFinite(v);
 function runSound(run) {
   if (!Number.isInteger(run.day) || run.day < 1 || run.day > 1e6) return false;
   for (const k of ['balance', 'highEod', 'floor', 'daysCounted']) if (!fin(run[k])) return false;
-  for (const k of ['seed', 'rewinds', 'mulligans']) if (k in run && !fin(run[k])) return false;
+  for (const k of ['seed', 'rewinds', 'mulligans', 'lastPnl']) if (k in run && !fin(run[k])) return false;
   if ('tier' in run && !(typeof run.tier === 'string' && Object.hasOwn(TIERS, run.tier))) return false;
   const daily = run.daily; // a Daily in play: its number and par are printed on the desk
   if (daily != null && (typeof daily !== 'object' || !fin(daily.n) || !fin(daily.par) || typeof daily.key !== 'string')) return false;
@@ -76,13 +103,10 @@ export function tidySave(data) {
  * @param {number} sizeIndex
  */
 export function saveRun(run, live, sizeIndex, key = KEY) {
-  try {
-    localStorage.setItem(key, JSON.stringify({ v: 1, run, live, sizeIndex, savedAt: Date.now() }));
-  } catch {
-    /* storage full or blocked: play on without saving */
-  }
+  // Storage full or blocked: play on without saving. The Saves card says so (savingFails).
+  return writeKey(key, JSON.stringify({ v: 1, run, live, sizeIndex, savedAt: Date.now() }));
 }
 
 export function clearRun(key = KEY) {
-  try { localStorage.removeItem(key); } catch { /* ignore */ }
+  try { localStorage.removeItem(key); seen.set(key, null); failed.delete(key); } catch { /* ignore */ }
 }

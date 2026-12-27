@@ -48,7 +48,7 @@ export function openDraft(run) {
 /** The cards on offer for the run's pending draft (empty when none is due or the pool is empty). */
 export function draftOffer(run) {
   if (!run.draft) return [];
-  const pool = edgePool(run.edges, run.tier, run.unlocked);
+  const pool = edgePool(run.edges, run.tier, run.unlocked).filter((e) => !run.funded || !e.evalOnly);
   return drawEdges(run.seed, `${run.draft.key}:${run.draft.rerolls}`, pool, choiceCount(run.perks));
 }
 
@@ -76,8 +76,8 @@ export function headStart(run) {
 
 /** What the career's edges and mandates do to the rules today. */
 export function careerOf(run) {
-  const last = run.history?.[run.history.length - 1];
-  return { edges: run.edges || [], mandates: run.mandates || [], hot: (run.edges || []).includes('hotHand') && !!last && last.pnl > 0 };
+  const last = run.history?.at(-1)?.pnl ?? run.lastPnl; // a payout empties the week's history
+  return { edges: run.edges || [], mandates: run.mandates || [], hot: (run.edges || []).includes('hotHand') && last > 0 };
 }
 
 /** Rep multiplier for the career: mandate bonuses add, Rainmaker multiplies. */

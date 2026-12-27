@@ -66,7 +66,7 @@ test('the cloud code: 16 easy letters and numbers, read however it is typed, nev
   assert.equal(showCloudCode('K7QF2MXP9WCDHT4R'), 'K7QF-2MXP-9WCD-HT4R');
   assert.equal(cleanCloudCode('k7qf-2mxp 9wcd-ht4r'), 'K7QF2MXP9WCDHT4R');
   assert.equal(cleanCloudCode('K7QF2MXP9WCDHT4O'), null);
-  assert.deepEqual(readCloudState('{"code":"<b>","on":"yes"}'), { code: null, on: false, last: 0, fp: '' });
+  assert.deepEqual(readCloudState('{"code":"<b>","on":"yes"}'), { code: null, on: false, last: 0, fp: '', raw: '', tryRaw: '' });
   const m = { ...meta(), cloud: { code: 'K7QF2MXP9WCDHT4R' } };
   const code = makeCode({ meta: m });
   // The record keeps fields it doesn't know (as loadMeta always has), but the game never puts the cloud code in it:

@@ -20,6 +20,7 @@
 const ABC = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // no 0, 1, I, L or O to misread
 const KEEPALIVE_MAX = 60_000; // a keepalive request may carry about 64 KB at most
 const MAX_TIME = 8.64e15;
+const LOOKED_MS = 5 * 60_000; // closing the page leaves no time to look first: a look or a send this fresh will do
 
 export function cleanCloudCode(text) {
   // only text can be a code: String() on an object with a broken toString throws (0.13.0.1)
@@ -61,6 +62,8 @@ export function fingerprint(str) {
 
 const num = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_TIME;
 
+const hex = (v) => (typeof v === 'string' ? v.replace(/[^0-9a-f]/g, '').slice(0, 32) : '');
+
 /** This phone's cloud settings from storage text; anything odd reads as "off, no code". */
 export function readCloudState(raw) {
   let o;
@@ -74,11 +77,13 @@ export function readCloudState(raw) {
     code: cleanCloudCode(r.code),
     on: r.on === true,
     last: num(r.last) ? r.last : 0,
-    fp: typeof r.fp === 'string' ? r.fp.replace(/[^0-9a-f]/g, '').slice(0, 32) : '',
+    fp: hex(r.fp),         // the game in the last copy that went up
+    raw: hex(r.raw),       // that copy's own text: a later release may read the same copy differently
+    tryRaw: hex(r.tryRaw), // the one before the answer came: it may have arrived anyway
   };
 }
 
-const ago = (t) => {
+export const ago = (t) => {
   const m = Math.round((Date.now() - t) / 60000);
   if (m < 1) return 'just now';
   if (m < 60) return `${m} min ago`;
@@ -93,8 +98,11 @@ export class Cloud {
   sending = false;
   dirty = false;
   force = false;
-  /** '', 'offline', 'failed' or 'big' */
+  /** '', 'offline', 'failed', 'big', or 'newer': the copy online is not one this phone sent */
   error = '';
+  /** That copy, for the player to choose: { backup, savedAt } */
+  there = null;
+  lookedAt = 0;
   /** An open screen that shows the cloud's state sets this to redraw itself. */
   onChange = null;
 
@@ -105,12 +113,20 @@ export class Cloud {
    * @param {string} o.url      e.g. 'https://saves.longlight.games/v1/funded/'
    * @param {string} o.key      this phone's storage key for the cloud settings
    * @param {() => string|null} o.backup  the backup code as it stands, or null when there is nothing worth keeping
+   * @param {(backup: string) => string|null} [o.fingerprintOf]  the same text for the same game, however it was saved
    * @param {() => boolean} [o.busy]      true mid-moment (a trading day running): a send waits
    * @param {() => void} [o.changed]      told after every change of state, so an open screen can redraw
    * @param {number} [o.wait]   quiet time before a copy goes up, ms
    */
   constructor(o) {
     this.o = o;
+    try {
+      const c = this.state;
+      const now = c.on && c.code && o.backup();
+      this.from = now ? this.fpOf(now) : ''; // the game as the page opened: this phone's own game grows out of it
+    } catch {
+      this.from = '';
+    }
     if (typeof window !== 'undefined') {
       window.addEventListener('pagehide', () => {
         if (this.dirty) void this.send(true);
@@ -124,14 +140,16 @@ export class Cloud {
     }
   }
 
+  /** Read again when another tab changed it, so no tab puts old settings back. */
   get state() {
-    if (!this.s) {
-      let raw;
-      try {
-        raw = localStorage.getItem(this.o.key);
-      } catch {
-        raw = null;
-      }
+    let raw = this.raw;
+    try {
+      raw = localStorage.getItem(this.o.key);
+    } catch {
+      // Blocked: this visit's own settings.
+    }
+    if (!this.s || raw !== this.raw) {
+      this.raw = raw;
       this.s = readCloudState(raw);
     }
     return this.s;
@@ -139,7 +157,9 @@ export class Cloud {
 
   store() {
     try {
-      localStorage.setItem(this.o.key, JSON.stringify(this.state));
+      const text = JSON.stringify(this.s);
+      localStorage.setItem(this.o.key, text);
+      this.raw = text;
     } catch {
       // Storage full or blocked: the switch still works for this visit.
     }
@@ -170,6 +190,7 @@ export class Cloud {
   setOn(on) {
     this.state.on = on;
     this.error = '';
+    this.there = null;
     this.store();
     if (on) {
       this.dirty = true;
@@ -185,6 +206,35 @@ export class Cloud {
     void this.send(false);
   }
 
+  /** "Keep this phone's": the copy online may be replaced after all. */
+  overrule() {
+    if (!this.there) return;
+    this.state.raw = fingerprint(this.there.backup);
+    this.there = null;
+    this.error = '';
+    this.store();
+    this.now();
+  }
+
+  fpOf(backup) {
+    return fingerprint((this.o.fingerprintOf ? this.o.fingerprintOf(backup) : backup) ?? backup);
+  }
+
+  /** Is the copy online one this phone may replace? A look that fails throws, and the send waits. */
+  async look(code, mine) {
+    const r = await fetch(this.o.url + code, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (r.status === 404) return true;
+    if (!r.ok) throw new Error(`cloud ${r.status}`);
+    const d = await r.json();
+    if (typeof d?.code !== 'string' || !d.code) return true;
+    const c = this.state;
+    // The same game, or the very text this phone sent (before 0.16.2.1, `fp` was that text's).
+    const ours = [mine, this.from, c.fp, c.raw, c.tryRaw];
+    if (ours.includes(this.fpOf(d.code)) || ours.includes(fingerprint(d.code))) return true;
+    this.there = { backup: d.code, savedAt: num(d.savedAt) ? Math.min(d.savedAt, Date.now()) : Date.now() };
+    return false;
+  }
+
   async send(leaving) {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -195,12 +245,12 @@ export class Cloud {
       this.timer = setTimeout(() => void this.send(false), this.o.wait ?? 15000);
       return;
     }
-    if (leaving && busy) return;
+    if (leaving && (busy || Date.now() - this.lookedAt > LOOKED_MS)) return;
     let code;
-    let fpOf = null;
+    let fp;
     try {
       code = this.o.backup();
-      fpOf = this.o.fingerprintOf ? this.o.fingerprintOf() : code;
+      fp = code && this.fpOf(code);
     } catch {
       code = null;
     }
@@ -208,13 +258,13 @@ export class Cloud {
       this.dirty = false;
       return;
     }
-    const fp = fingerprint(fpOf ?? code);
     if (fp === c.fp && !this.force) {
       this.dirty = false;
       return;
     }
     if (leaving && code.length > KEEPALIVE_MAX) return; // too big to go as the page closes: it goes next time
-    if (!c.code) {
+    const first = !c.code; // nothing online yet, so nothing to look at
+    if (first) {
       c.code = newCloudCode();
       this.store();
     }
@@ -223,6 +273,22 @@ export class Cloud {
     const was = this.force;
     this.force = false;
     try {
+      if (!leaving && !first) {
+        const mayReplace = await this.look(c.code, fp);
+        const now = this.state;
+        if (now.code !== c.code || !now.on) return; // switched off, or to another code, meanwhile
+        if (!mayReplace) {
+          this.error = 'newer';
+          this.dirty = true;
+          this.lookedAt = 0;
+          return;
+        }
+        this.lookedAt = Date.now();
+        this.there = null;
+      }
+      const raw = fingerprint(code);
+      this.state.tryRaw = raw;
+      this.store();
       const r = await fetch(this.o.url + c.code, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -235,9 +301,13 @@ export class Cloud {
       if (r.status === 413) this.error = 'big';
       else if (!r.ok) throw new Error(`cloud ${r.status}`);
       else {
-        c.last = Date.now();
-        c.fp = fp;
         this.error = '';
+        this.lookedAt = Date.now();
+        const now = this.state;
+        if (now.code !== c.code) return; // another tab moved this phone to another code: leave its settings alone
+        now.last = Date.now();
+        now.fp = fp;
+        now.raw = raw;
         this.store();
       }
     } catch {
@@ -273,20 +343,22 @@ export class Cloud {
   }
 
   /** After a cloud copy has been checked and restored: this phone backs up to that code from now on. */
-  adopt(text, savedAt) {
+  adopt(text, savedAt, backup = '') {
     const code = cleanCloudCode(text);
     if (!code) return;
     let fp = '';
     try {
-      const now = this.o.fingerprintOf ? this.o.fingerprintOf() : this.o.backup();
-      fp = now ? fingerprint(now) : '';
+      const now = this.o.backup();
+      fp = now ? this.fpOf(now) : '';
     } catch {
       fp = '';
     }
     // The game on this phone is now the copy in the cloud: nothing to send until it changes.
-    this.s = { code, on: true, last: savedAt, fp };
+    this.s = { code, on: true, last: savedAt, fp, raw: backup && fingerprint(backup), tryRaw: '' };
     this.dirty = false;
     this.error = '';
+    this.there = null;
+    this.lookedAt = 0;
     this.store();
     this.tell();
   }
@@ -295,6 +367,8 @@ export class Cloud {
   status() {
     const c = this.state;
     if (!c.on) return 'Off';
+    if (this.sending) return 'Sending…';
+    if (this.error === 'newer') return 'Paused';
     if (this.error === 'offline') return 'Offline';
     if (this.error) return 'Not sent';
     return c.last ? `Backed up ${ago(c.last)}` : 'On';
@@ -308,6 +382,7 @@ export class Cloud {
         ? 'Off. Your cloud code below still holds the last copy that went up.'
         : 'Keeps a copy of your backup code online, so it survives a lost phone. Only the game is sent, under a private cloud code, with nothing about you.';
     if (this.error === 'offline') return 'Offline. It backs up once you’re connected again.';
+    if (this.error === 'newer') return 'The copy online is from another phone, so nothing was sent. Pick the game to keep.';
     if (this.error === 'big') return 'This game is too big for cloud backup. Use a backup file instead.';
     if (this.error) return 'The last copy didn’t go through. It tries again by itself.';
     if (c.code) return 'Keep your cloud code somewhere safe, like a note or a screenshot. It’s the only way to bring this game back on a new phone.';

@@ -74,7 +74,12 @@ export function initUI(handlers) {
   bind(el.sell, handlers.onSell);
   bind(el.flat, handlers.onFlat);
 
-  el.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); handlers.onPause(); });
+  // The day pauses as the finger lands, and on a short screen the card opens under it: lifting
+  // that finger must not press the card's button. The next touch (or a key) counts again.
+  let landed = false;
+  window.addEventListener('pointerdown', () => { landed = false; }, true);
+  el.cardLayer.addEventListener('click', (e) => { if (landed && e.detail) { landed = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  el.pauseBtn.addEventListener('pointerdown', (e) => { e.preventDefault(); landed = true; handlers.onPause(); });
   el.paused.addEventListener('pointerdown', (e) => { e.preventDefault(); handlers.onResume(); });
   const onEnter = (node, fn) => node.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); fn(); }
@@ -152,14 +157,18 @@ export function shake(force = 1) {
 
 // ---------- top monitor ----------
 
+/** Write only what changed: this runs every frame, and a rewrite lays the page out again. */
+const put = (node, text) => { if (node.textContent !== text) node.textContent = text; };
+
 export function renderMarket({ ticker, last, open, minute, dayLabel }) {
-  el.sym.textContent = ticker;
-  el.px.textContent = last.toFixed(2);
+  put(el.sym, ticker);
+  put(el.px, last.toFixed(2));
   const c = signedPct(last / open - 1);
-  el.chg.textContent = c.text;
-  el.chg.className = 'chg ' + c.cls;
-  el.clock.textContent = clockText(minute);
-  el.dayNum.textContent = dayLabel;
+  put(el.chg, c.text);
+  const cls = 'chg ' + c.cls;
+  if (el.chg.className !== cls) el.chg.className = cls;
+  put(el.clock, clockText(minute));
+  put(el.dayNum, dayLabel);
 }
 
 let newsTimer = 0;
@@ -263,8 +272,11 @@ export function announce(text, urgent = false) {
 
 // ---------- bottom monitor ----------
 
+/** A meter's figure. The target rounds down, so 100% always means it's met. */
+export const meterPct = (used, kind) => (kind === 'target' ? Math.floor(used * 100 + 1e-9) : Math.round(used * 100));
+
 function meter(node, used, kind) {
-  const pct = Math.round(used * 100);
+  const pct = meterPct(used, kind);
   node.querySelector('b').textContent = `${pct}%`;
   node.querySelector('i').style.width = `${Math.min(100, used * 100)}%`;
   if (kind === 'target') {
@@ -401,7 +413,11 @@ export function hideCoach() {
  * Buttons inside the html use data-action="name".
  */
 let leaveTimer = 0;
+let cardCount = 0;
+/** Changes with every card shown or hidden, so late work can tell whether its own card is still up. */
+export const cardNo = () => cardCount;
 export function showCard(html, actions = {}, { cls = '', clear = false } = {}) {
+  cardCount++;
   clearTimeout(leaveTimer);
   el.cardLayer.classList.remove('leaving');
   el.card.className = 'card ' + cls;
@@ -417,6 +433,7 @@ export function showCard(html, actions = {}, { cls = '', clear = false } = {}) {
 
 export function hideCard() {
   if (el.cardLayer.hidden) return;
+  cardCount++;
   clearTimeout(leaveTimer);
   setBehindCard(false);
   el.cardLayer.classList.add('leaving');

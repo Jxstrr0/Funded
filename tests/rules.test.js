@@ -155,3 +155,12 @@ test('fired: the card says what would have helped', () => {
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER2, 1), TIER2), qty: 6, avg: 1000, tick: 9 }, 994, TIER2), /6x .* At 1 contract, .* \$300, not \$1,800/);
   assert.match(firedLesson('dailyLoss', { ...newDay(newRun(TIER3, 1), TIER3), qty: 17, avg: 2, right: 'P', tick: 9, fills: [{ tick: 1 }] }, 0.2, TIER3, { news: [{ tick: 5, dir: 1 }] }), /^The news went against you\. You held 4x/);
 });
+
+test('the target meter rounds down, so 100% always means it is met (1.15)', async () => {
+  globalThis.document ??= { getElementById: () => null, addEventListener() {} };
+  const { meterPct } = await import('../js/ui.js');
+  assert.equal(meterPct(1499.9 / 1500, 'target'), 99);
+  assert.equal(meterPct(1, 'target'), 100);
+  assert.equal(meterPct(0.29, 'target'), 29); // 0.29 * 100 is 28.999999999999996
+  assert.equal(meterPct(0.996, 'daily'), 100);
+});

@@ -545,6 +545,16 @@ button:focus-visible { outline: 0.5cqw solid var(--lit); outline-offset: 0.3cqw;
 }
 @keyframes focuspulse { 50% { outline-color: rgba(77, 227, 245, 0.3); } }
 
+/* The game didn't start (index.html): no script needed to show it */
+.stuck {
+  position: absolute; inset: auto 6cqw 12cqw; z-index: 30; margin: 0; padding: 3cqw 4cqw;
+  border: 1px solid var(--edge); border-radius: 3cqw; background: var(--glass);
+  color: var(--ink); font-size: 3.7cqw; text-align: center;
+  visibility: hidden; animation: stuck 1ms 12s forwards;
+}
+.stuck a { color: var(--lit); }
+@keyframes stuck { to { visibility: visible; } }
+
 /* ---------- Cards: panes of glass ---------- */
 
 .card-layer {
